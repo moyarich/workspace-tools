@@ -38,6 +38,11 @@ describe("JSDoc source audit", () => {
     expect(report.missing.map((item) => item.name)).toEqual(["missing", "<anonymous>", "run"]);
   });
 
+  test("names undocumented interface callbacks through type annotations", () => {
+    const report = auditSource("interface Options { resolve?: (value: string) => string }", "example.ts");
+    expect(report.missing.map((item) => item.name)).toEqual(["resolve"]);
+  });
+
   test("does not mistake generated code strings for functions", () => {
     expect(auditSource('const code = "() => 1";', "example.ts").total).toBe(0);
   });

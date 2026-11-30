@@ -21,7 +21,7 @@ const wrappers = new Set([
   "VariableDeclarator", "VariableDeclaration", "ObjectProperty", "ClassProperty",
   "ClassPrivateProperty", "TSPropertySignature", "TSTypeAliasDeclaration",
   "ExportNamedDeclaration", "ExportDefaultDeclaration", "ReturnStatement",
-  "TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression",
+  "TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression", "TSTypeAnnotation",
 ]);
 
 const extensions = new Set([".ts", ".tsx", ".mts", ".cts"]);
@@ -142,7 +142,7 @@ function sourceFiles(path: string): string[] {
     const filename = resolve(path, entry.name);
     if (entry.isDirectory()) files.push(...sourceFiles(filename));
     else if (entry.isFile() && extensions.has(extname(filename)) &&
-      !/\\.(?:test|spec)\\.[cm]?tsx?$/.test(filename)) files.push(filename);
+      !/\.(?:test|spec)\.[cm]?tsx?$/.test(filename)) files.push(filename);
   }
   return files.sort();
 }

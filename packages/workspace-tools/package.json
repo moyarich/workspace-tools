@@ -38,7 +38,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "vite build --config vite.cli.config.ts --mode issue-dependency-tree && vite build --config vite.cli.config.ts --mode discover-packages && vite build --config vite.cli.config.ts --mode workspace-release && vite build --config vite.cli.config.ts --mode sim-version-resolver && vite build --config vite.cli.config.ts --mode workspace-publish && vite build --config vite.cli.config.ts --mode workspace-dependency-check && vite build --config vite.cli.config.ts --mode workspace-package-lock && vite build --config vite.cli.config.ts --mode workspace-release-identity && vite build --config vite.cli.config.ts --mode workspace-approved-release && vite build --config vite.cli.config.ts --mode workspace-prepare-release",
+    "build": "vite build --config vite.cli.config.ts --mode issue-dependency-tree && vite build --config vite.cli.config.ts --mode discover-packages && vite build --config vite.cli.config.ts --mode workspace-release && vite build --config vite.cli.config.ts --mode sim-version-resolver && vite build --config vite.cli.config.ts --mode workspace-publish && vite build --config vite.cli.config.ts --mode workspace-dependency-check && vite build --config vite.cli.config.ts --mode workspace-package-lock && vite build --config vite.cli.config.ts --mode workspace-release-identity && vite build --config vite.cli.config.ts --mode workspace-approved-release && vite build --config vite.cli.config.ts --mode workspace-prepare-release && vite build --config vite.cli.config.ts --mode workspace-check-jsdoc",
     "test": "vitest run tests",
     "pack:check": "npm pack --dry-run"
   },
@@ -55,10 +55,15 @@
     "workspace-package-lock": "dist/bin/workspace-package-lock.mjs",
     "workspace-release-identity": "dist/bin/workspace-release-identity.mjs",
     "workspace-approved-release": "dist/bin/workspace-approved-release.mjs",
-    "workspace-prepare-release": "dist/bin/workspace-prepare-release.mjs"
+    "workspace-prepare-release": "dist/bin/workspace-prepare-release.mjs",
+    "workspace-check-jsdoc": "dist/bin/workspace-check-jsdoc.mjs"
   },
   "dependencies": {
     "@inquirer/prompts": "^8.7.4",
     "semver": "^7.8.5"
+  },
+  "exports": {},
+  "devDependencies": {
+    "@babel/parser": "^8.0.7"
   }
 }

@@ -45,3 +45,14 @@ Publishing to public npm is the default; GitHub Packages and custom HTTPS regist
 - [Reusable GitHub workflows](https://github.com/moyarich/reusable-workflows) (maintained and released separately)
 
 Licensed under MIT.
+
+## Check JSDoc coverage
+
+Audit TypeScript source functions, methods, callbacks and signatures for documentation. Missing entries include the filename, line and column. The command exits nonzero if documentation is missing.
+
+```sh
+npm exec -- workspace-check-jsdoc src
+npm exec -- workspace-check-jsdoc packages --json --no-assert
+```
+
+Use `--no-assert` for report-only mode. The audit measures comment presence, not documentation quality.

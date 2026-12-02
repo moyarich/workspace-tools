@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import semver from "semver";
 import { workspacePackages, packageInfo } from "../workspace/workspace.ts";
 import {
@@ -98,11 +99,11 @@ export function prepareRelease(
   options: ReleaseVersionOptions,
   write = false,
 ) {
-  const rootPkg = packageInfo(root, ".");
+  const rootManifest = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
   const eligible = workspacePackages(root).filter(
     (p) => p.manifest.private !== true,
   );
-  if (rootPkg.manifest.private !== true) eligible.unshift(rootPkg);
+  if (rootManifest.private !== true) eligible.unshift(packageInfo(root, "."));
   const selected =
     selector === "all"
       ? options.mode === "package-json" || options.mode === "exact"
@@ -160,7 +161,7 @@ export function prepareRelease(
   }
   const versions = new Map(resolved.map((p) => [p.name, p.version]));
   const updates: Array<{ file: string; content: string }> = [];
-  for (const pkg of [rootPkg, ...workspacePackages(root)]) {
+  for (const pkg of eligible) {
     // Private applications consume local workspace packages; preparing a
     // release must not pin their dependency declarations to published versions.
     if (pkg.manifest.private === true || !versions.has(pkg.manifest.name))
@@ -187,6 +188,7 @@ export function prepareRelease(
           /^(file:|workspace:|link:|npm:)/.test(prior)
         )
           continue;
+        if (semver.validRange(prior) && semver.satisfies(version, prior)) continue;
         const prefix = prior.startsWith("^")
           ? "^"
           : prior.startsWith("~")

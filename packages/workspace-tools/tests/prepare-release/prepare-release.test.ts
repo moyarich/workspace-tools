@@ -314,7 +314,6 @@ describe("workspace preparation", () => {
         join(root, "package.json"),
         JSON.stringify({
           name: "root",
-          version: "1.0.0",
           private: true,
           workspaces: ["packages/*"],
         }),
@@ -331,6 +330,7 @@ describe("workspace preparation", () => {
         { mode: "package-json" },
         false,
       );
+      expect(result.packages).toHaveLength(1);
       expect(result.packages[0].version).toBe("2.3.4");
       expect(result.changedFiles).toEqual([]);
       expect(readFileSync(file, "utf8")).toBe(initial);

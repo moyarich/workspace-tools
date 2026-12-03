@@ -70,6 +70,7 @@ async function prepareWithChangesets() {
     bump: values.versionBump,
     publishedVersions: state.publishedVersions,
     approvedTargets: state.approvedTargets,
+    generateDependencyNotes: state.changelogs !== undefined,
   });
   // Changelog preparation is explicitly enabled by the supplied state.
   // Existing consumers keep the manifest-only behavior.
@@ -87,7 +88,8 @@ async function prepareWithChangesets() {
         throw new Error("Invalid reviewed changelog notes: " + pkg.name);
       const file = resolve(root, pkg.directory, "CHANGELOG.md");
       const original = existsSync(file) ? readFileSync(file, "utf8") : "";
-      const content = finalizeChangelog(original, pkg.version, entry.notes ?? "", entry.links);
+      const reviewed = [entry.notes, plan.dependencyNotes[pkg.name]].filter(Boolean).join("\n\n");
+      const content = finalizeChangelog(original, pkg.version, reviewed, entry.links);
       if (content !== original) plan.updates.push({ file, content });
     }
   }

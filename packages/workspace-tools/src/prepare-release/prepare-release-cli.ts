@@ -36,7 +36,7 @@ const command = new Command("workspace-prepare-release")
   .option("--write", "Write manifests and package-lock.json; otherwise preview")
   .option("--manifest <path>", "Write release manifest JSON")
   .option("--report <path>", "Write separate stable Changesets preparation diagnostics JSON")
-  .addOption(new Option("--engine <engine>", "Release preparation engine").choices(["native", "changesets"]).default("native"))
+  .addOption(new Option("--engine <engine>", "Deprecated: internal planner is selected automatically").choices(["native", "changesets"]).hideHelp())
   .option("--changelog", "Finalize changelogs for all planned releases")
   .option("--changelog-from-git", "Include package-scoped Git commit notes (implies --changelog)")
   .addOption(new Option("--changelog-output <mode>", "Changelog destination (file, Markdown stdout, or JSON)").choices(["file", "stdout", "json"]).default("file"))
@@ -45,16 +45,16 @@ command.parse();
 const values = command.opts();
 // Exact versions, package-json mode and prereleases retain their established resolver.
 const supportsChangesets = ["auto", "bump"].includes(values.versionMode) && ["patch", "minor", "major"].includes(values.versionBump);
-if (values.engine === "changesets" && !supportsChangesets && values.changesetsState)
+if (!supportsChangesets && values.changesetsState)
   throw new Error("Release state cannot be applied to native-only version modes");
 const outputNotes = values.changelogOutput !== "file";
 const generatedChangelogs = [];
 let report = { packages: [], pending: [], excludedPending: [] };
-if (values.report && (values.engine !== "changesets" || !supportsChangesets))
+if (values.report && !supportsChangesets)
   throw new Error("Preparation diagnostics require the stable Changesets engine");
-if ((values.changelog || values.changelogFromGit || outputNotes) && (values.engine !== "changesets" || !supportsChangesets))
+if ((values.changelog || values.changelogFromGit || outputNotes) && !supportsChangesets)
   throw new Error("Changelog flags require the stable Changesets engine");
-const result = values.engine === "changesets" && supportsChangesets ? await prepareWithChangesets() : prepareRelease(
+const result = supportsChangesets ? await prepareWithChangesets() : prepareRelease(
   process.cwd(),
   values.package,
   {

@@ -127,7 +127,7 @@ try {
   const { execFileSync } = await import("node:child_process");
   execFileSync("git", ["init", "-q"], { cwd: root });
   const formatter = join(root, "evaluation-changelog.mjs");
-  writeFileSync(formatter, 'export const getReleaseLine = (change) => "- " + change.summary;\nexport const getDependencyReleaseLine = () => "";\n');
+  writeFileSync(formatter, 'export const getReleaseLine = (change) => "- " + change.summary;\nexport const getDependencyReleaseLine = (_, dependencies) => dependencies.map((d) => "- Updated " + d.name + " to " + d.newVersion + ".").join("\\n");\n');
   const coreLog = join(root, "packages/core/CHANGELOG.md");
   const curated = "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- Curated pending note.\n\n## [0.1.0] - 2026-01-01\n\n- Historical notes.\n";
   writeFileSync(coreLog, curated);
@@ -157,6 +157,24 @@ try {
   const links = "\n[Unreleased]: https://example.com/compare/v0.1.0...HEAD\n[0.1.0]: https://example.com/releases/v0.1.0\n";
   assert(finalizeChangelog(curated + links, "0.2.0", reviewedNotes).endsWith(links));
   record("Keep a Changelog structural adapter", { finalized, replayIdentical: true, duplicatesRemoved: true, ambiguousInputsRejected: true, historicalLinksPreserved: true });
+
+
+  const addonLog = readFileSync(join(root, "packages/addon/CHANGELOG.md"), "utf8");
+  assert(addonLog.includes("Updated @example/core to 0.2.0."));
+  const dependencyNotes = addonLog.split("\n").filter((line) => line.startsWith("- Updated "));
+  const dependencyChangelog = finalizeChangelog("", "0.1.1", "### Changed\n\n" + dependencyNotes.join("\n"));
+  assert(dependencyChangelog.includes("### Changed\n\n- Updated @example/core to 0.2.0."));
+  const multiline = finalizeChangelog(curated, "0.2.0", "### Added\n\n- Parent note.\n  - Nested detail.\n  Continuation.");
+  assert(multiline.includes("- Parent note.\n  - Nested detail.\n  Continuation."));
+  const linkContext = { repository: "https://github.com/example/workspace", tag: "@example/core@0.2.0", previousTag: "@example/core@0.1.0" };
+  const linked = finalizeChangelog(curated + links, "0.2.0", reviewedNotes, linkContext);
+  assert(linked.includes("[Unreleased]: https://github.com/example/workspace/compare/%40example%2Fcore%400.2.0...HEAD"));
+  assert(linked.includes("[0.2.0]: https://github.com/example/workspace/compare/%40example%2Fcore%400.1.0...%40example%2Fcore%400.2.0"));
+  assert(linked.includes("[0.1.0]: https://example.com/releases/v0.1.0"));
+  assert.equal(finalizeChangelog(linked, "0.2.0", reviewedNotes, linkContext), linked);
+  const initial = finalizeChangelog("", "0.1.0", "### Added\n\n- Initial feature.", { repository: linkContext.repository, tag: "@example/core@0.1.0" });
+  assert(initial.includes("[0.1.0]: https://github.com/example/workspace/releases/tag/%40example%2Fcore%400.1.0"));
+  record("extended changelog adapter", { nativeDependencyNotes: dependencyNotes, multilinePreserved: true, comparisonLinksUpdated: true, firstRelease: true });
 
   console.log(JSON.stringify(results, null, 2));
 } finally {

@@ -4,7 +4,17 @@ All notable user-facing changes to the installable `@moyarich/workspace-tools` p
 
 Reusable GitHub workflows and standalone actions are released separately from `moyarich/reusable-workflows`.
 
-## Unreleased
+## [Unreleased]
+
+### Added
+
+- Add an opt-in internal Changesets engine to workspace-prepare-release for stable release planning and internal dependency updates.
+- Add changelog generation from reviewed notes, Unreleased entries, dependencies and optional package-scoped Git commits, with automatic UTC preparation dates.
+- Add Markdown stdout and structured JSON changelog output without writing physical changelog files, including when applying package versions.
+
+### Changed
+
+- Reconcile stable published versions and approved release targets before preparing manifests; reject ambiguous registry state and unresolved pending releases.
 
 ## [0.2.2]
 

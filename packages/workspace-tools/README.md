@@ -20,6 +20,7 @@ npm install --save-dev @moyarich/workspace-tools
 | `workspace-dependency-check` | Check dependency versions and workspace consistency |
 | `workspace-package-lock`     | Inspect or update a root npm lockfile               |
 | `workspace-release`          | Resolve and prepare package releases                |
+| `workspace-prepare-release`  | Prepare workspace versions and dependency ranges    |
 | `workspace-release-identity` | Determine canonical release identities and versions |
 | `sim-version-resolver`       | Preview semantic version changes                    |
 | `workspace-publish`          | Validate and publish package artifacts              |
@@ -35,6 +36,130 @@ npm exec -- issue-dependency-tree --help
 ```
 
 Publishing to public npm is the default; GitHub Packages and custom HTTPS registries are supported with explicit configuration.
+
+## Prepare workspace releases
+
+Run from the workspace root with the updated package installed. `workspace-prepare-release` plans versions, internal dependency updates and optional release notes without publishing, tagging, or creating GitHub releases.
+
+### Quick start
+
+```sh
+# Preview changed publishable packages
+npm exec -- workspace-prepare-release --package all --engine changesets
+
+# Preview a specific package's minor release
+npm exec -- workspace-prepare-release --package @example/core --engine changesets --version-mode bump --version-bump minor
+
+# Apply versions and dependency updates, export the release plan
+npm exec -- workspace-prepare-release --package all --engine changesets --write --manifest release-manifest.json
+
+# Generate release notes from Git without repository file changes
+npm exec -- workspace-prepare-release --package all --engine changesets --changelog-from-git --changelog-output stdout
+
+# Apply version changes while returning notes as JSON, not writing changelogs
+npm exec -- workspace-prepare-release --package all --engine changesets --changelog-from-git --changelog-output json --write
+
+# Finalize physical changelogs from existing Unreleased and dependency notes
+npm exec -- workspace-prepare-release --package all --engine changesets --changelog --write
+
+# Include Git notes when writing physical changelogs
+npm exec -- workspace-prepare-release --package all --engine changesets --changelog-from-git --write
+```
+
+Replace `@example/core` with a real workspace package.
+
+### CLI reference
+
+| Option | Values / behavior |
+| --- | --- |
+| `--package <selector>` | Required: all, package name, directory or directory basename |
+| `--engine <engine>` | native (default), changesets |
+| `--version-mode <mode>` | auto (default), bump, package-json, exact |
+| `--version-bump <bump>` | patch (default), minor, major, prepatch, preminor, premajor, prerelease |
+| `--initial-version <version>` | Initial version; default 0.1.0 |
+| `--exact-version <version>` | Target for exact mode |
+| `--changesets-state <path>` | Optional verified publication state and reviewed notes |
+| `--changelog` | Finalize changelogs for planned releases |
+| `--changelog-from-git` | Add package-scoped Git commit notes; implies --changelog |
+| `--changelog-output <mode>` | file (default), stdout, json |
+| `--manifest <path>` | Export original release-plan JSON independently of output mode |
+| `--write` | Apply scheduled updates; otherwise preview |
+
+```sh
+npm exec -- workspace-prepare-release --help
+```
+
+### Changelog generation and output
+
+Generation and persistence are separate. The default file mode does not enable changelog generation by itself; use a changelog flag or reviewed state entries. The stdout and json modes enable generation for all planned packages automatically.
+
+| Mode | Standard output | With --write |
+| --- | --- | --- |
+| file | Original JSON release plan | Apply manifest, dependency, lockfile and enabled changelog changes |
+| stdout | Markdown release entries, with package headings | Apply manifest, dependency and lockfile changes only |
+| json | Release plan plus structured changelogs array | Apply manifest, dependency and lockfile changes only |
+
+Without `--write`, no package manifests, lockfile or changelog files are changed. An explicit `--manifest` still writes its requested output file. Changesets uses temporary files internally. Non-file modes read existing changelogs if present but never modify them. Markdown output contains only target release entries, not historical releases. JSON entries contain name, version, date, markdown and categorized notes.
+
+Example JSON output excerpt:
+
+```json
+{
+  "changelogs": [
+    {
+      "name": "@example/core",
+      "version": "1.3.0",
+      "date": "2026-12-03",
+      "markdown": "## [1.3.0] - 2026-12-03\n\n### Added\n\n- Add public API.\n",
+      "changelog": {
+        "added": ["Add public API."]
+      }
+    }
+  ]
+}
+```
+
+Existing `## [Unreleased]` notes, reviewed notes and generated dependency notes are combined using Keep a Changelog categories. New release headings use the UTC preparation date, not the eventual publication date. Existing target entries remain authoritative, and historical sections are preserved. Empty releases or ambiguous/unsupported changelog structures fail validation rather than inventing notes.
+
+Git notes use non-merge commit subjects scoped to the package since its verified published version tag. Full Git history and a matching ancestor tag are required for published packages; explicitly verified first releases use all reachable history. Feature and fix commits map to Added and Fixed; breaking changes and other relevant commits map to Changed. Routine docs, style, test, build, CI and chore Conventional Commits are excluded unless marked breaking. Changelog and lockfile-only changes are excluded by path. Review generated notes before publishing.
+
+### Publication state
+
+The opt-in Changesets engine discovers stable published versions through npm and respects package registry configuration. Registry failures never imply first publication. An explicit state file can supply verified versions, approved targets, unrelated pending packages and reviewed notes:
+
+```json
+{
+  "publishedVersions": {
+    "@example/core": "1.2.0",
+    "@example/addon": "0.4.0",
+    "@example/new-package": null
+  },
+  "approvedTargets": {
+    "@example/core": "1.3.0"
+  },
+  "excludedPending": ["@example/addon"],
+  "changelogs": {
+    "@example/core": {
+      "notes": "### Added\n\n- Add public API.",
+      "links": {
+        "repository": "https://github.com/example/workspace",
+        "tag": "@example/core@1.3.0",
+        "previousTag": "@example/core@1.2.0"
+      }
+    }
+  }
+}
+```
+
+```sh
+npm exec -- workspace-prepare-release --package @example/core --engine changesets --version-mode bump --version-bump minor --changesets-state release-state.json
+```
+
+The values above are illustrative. If provided, publishedVersions must cover all eligible publishable packages; null means confirmed unpublished. Approved targets participate in planning. Unrelated ahead-of-published packages must be reviewed before applying changes; excludedPending acknowledges packages that may remain pending. Reviewed changelog entries must refer to packages in the release plan.
+
+### Engine compatibility
+
+The native engine remains the default. Changesets is an internal dependency used for stable auto/bump planning and dependency propagation; no Changesets CLI or `.changeset` directory is required. Exact, package-json and prerelease requests retain the native resolver. Changelog flags and non-file output modes require stable Changesets requests. Private packages remain protected. Existing release identity, tagging, publication and reusable workflows are unchanged.
 
 ## Further information
 

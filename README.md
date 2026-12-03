@@ -59,6 +59,7 @@ npm exec -- <command> [arguments] [options]
 | `workspace-dependency-check` | Check dependency versions across a workspace          | `npm exec -- workspace-dependency-check --all`                                    |
 | `workspace-package-lock`     | Review or regenerate the root `package-lock.json`     | `npm exec -- workspace-package-lock --dry-run`                                    |
 | `workspace-release`          | Decide which version to release                       | `npm exec -- workspace-release --package . --mode bump --version patch --dry-run` |
+| `workspace-prepare-release`  | Plan workspace releases and optional changelogs | `npm exec -- workspace-prepare-release --package all --engine changesets` |
 | `workspace-release-identity` | Resolve the canonical Git tag and GitHub Release name | `npm exec -- workspace-release-identity --package . --pretty-json`                |
 | `workspace-publish`          | Validate and publish a package                        | `npm exec -- workspace-publish --package . --dry-run`                             |
 | `issue-dependency-tree`      | See which GitHub issues block other issues            | `npm exec -- issue-dependency-tree`                                               |
@@ -135,11 +136,12 @@ Example output:
 
 ## Releasing packages
 
-Three commands handle release work, each with one responsibility:
+Four commands handle release work, each with one responsibility:
 
 | Command                      | Answers                                                 |
 | ---------------------------- | ------------------------------------------------------- |
 | `workspace-release`          | What version are we releasing?                          |
+| `workspace-prepare-release`  | What workspace versions, dependencies and notes should be prepared? |
 | `workspace-release-identity` | What should this release be called?                     |
 | `workspace-publish`          | Is the package ready, and where should it be published? |
 
@@ -175,6 +177,28 @@ npm exec -- workspace-release --package . --mode package-json --dry-run
 # Preview a patch release
 npm exec -- workspace-release --package . --mode bump --version patch --dry-run
 ```
+
+### Prepare workspace releases and changelogs
+
+Use `workspace-prepare-release` for workspace-wide release preparation before running existing release and publishing workflows. The native engine remains the default; Changesets is an optional internal stable release planner.
+
+```sh
+# Preview versions and dependencies
+npm exec -- workspace-prepare-release --package all --engine changesets
+
+# Generate Markdown release notes without touching changelog files
+npm exec -- workspace-prepare-release --package all --engine changesets --changelog-from-git --changelog-output stdout
+
+# Apply versions, return structured notes without writing CHANGELOG.md
+npm exec -- workspace-prepare-release --package all --engine changesets --changelog-from-git --changelog-output json --write
+
+# Apply versions and finalize physical changelogs
+npm exec -- workspace-prepare-release --package all --engine changesets --changelog-from-git --write
+```
+
+Use `--changelog` for existing Unreleased and dependency notes without Git generation. New changelog entries include the UTC preparation date. Fileless output modes never modify changelog files, even with `--write`. Use `--manifest` to export the existing release-plan schema independently of output formatting.
+
+See the [complete release preparation CLI reference](./packages/workspace-tools/README.md#prepare-workspace-releases) for all options, registry state, output examples and limitations.
 
 ### Resolve release identity
 

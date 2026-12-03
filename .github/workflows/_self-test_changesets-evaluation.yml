@@ -1,0 +1,47 @@
+name: "Self-test · Changesets evaluation"
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/_self-test_changesets-evaluation.yml"
+      - "packages/workspace-tools/tests/changesets-evaluation/**"
+      - "packages/workspace-tools/src/prepare-release/**"
+      - "packages/workspace-tools/src/release-identity/release-versions.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    name: Evaluate programmatic release APIs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Install workspace dependencies
+        run: npm ci --ignore-scripts
+      - name: Install pinned evaluation libraries outside the workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/changesets-evaluation"
+          mkdir -p "$dir"
+          printf '{"private":true,"type":"module"}\n' > "$dir/package.json"
+          npm install --prefix "$dir" --ignore-scripts --no-audit --no-fund --save-exact \
+            @changesets/assemble-release-plan@7.1.0 \
+            @changesets/apply-release-plan@8.2.0 \
+            @changesets/config@4.1.0
+      - name: Compare Changesets and Workspace Tools behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types packages/workspace-tools/tests/changesets-evaluation/evaluate.mjs "$RUNNER_TEMP/changesets-evaluation" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build packaged CLI and exercise opt-in engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm exec --workspace @moyarich/workspace-tools -- vite build --config vite.cli.config.ts --mode workspace-prepare-release
+          node packages/workspace-tools/tests/changesets-evaluation/production-cli.mjs

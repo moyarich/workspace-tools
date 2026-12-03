@@ -59,6 +59,9 @@
     "workspace-check-jsdoc": "dist/bin/workspace-check-jsdoc.mjs"
   },
   "dependencies": {
+    "@changesets/apply-release-plan": "8.2.0",
+    "@changesets/assemble-release-plan": "7.1.0",
+    "@changesets/config": "4.1.0",
     "@inquirer/prompts": "^8.7.4",
     "semver": "^7.8.5"
   },

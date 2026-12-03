@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const cli = fileURLToPath(new URL("../../dist/bin/workspace-prepare-release.mjs", import.meta.url));
+const root = mkdtempSync(join(tmpdir(), "workspace-release-production-"));
+try {
+  const write = (path, data) => writeFileSync(path, JSON.stringify(data, null, 2) + "\n");
+  write(join(root, "package.json"), { name: "fixture", private: true, version: "0.0.0", workspaces: ["packages/*"] });
+  const manifests = {
+    core: { name: "@fixture/core", version: "0.2.0" },
+    addon: { name: "@fixture/addon", version: "0.1.0", dependencies: { "@fixture/core": "^0.1.0" } },
+    playground: { name: "@fixture/playground", private: true, version: "0.0.0", dependencies: { "@fixture/core": "*" } },
+  };
+  for (const [name, manifest] of Object.entries(manifests)) {
+    mkdirSync(join(root, "packages", name), { recursive: true });
+    write(join(root, "packages", name, "package.json"), manifest);
+  }
+  const state = join(root, "state.json");
+  write(state, { publishedVersions: { "@fixture/core": "0.1.0", "@fixture/addon": "0.1.0" } });
+  const run = (...args) => JSON.parse(execFileSync(process.execPath, [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--engine", "changesets", "--changesets-state", state, ...args], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, npm_config_offline: "true" } }));
+  const before = Object.keys(manifests).map((name) => readFileSync(join(root, "packages", name, "package.json"), "utf8"));
+  const preview = run();
+  assert.deepEqual(Object.fromEntries(preview.packages.map((p) => [p.name, p.version])), { "@fixture/core": "0.2.0", "@fixture/addon": "0.1.1" });
+  assert.deepEqual(Object.keys(manifests).map((name) => readFileSync(join(root, "packages", name, "package.json"), "utf8")), before);
+  assert(!existsSync(join(root, "package-lock.json")));
+  // Persist the machine-readable manifest separately from npm's output.
+  const output = join(root, "release.json");
+  execFileSync(process.execPath, [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--engine", "changesets", "--changesets-state", state, "--write", "--manifest", output], { cwd: root, stdio: "pipe", env: { ...process.env, npm_config_offline: "true" } });
+  const applied = JSON.parse(readFileSync(output, "utf8"));
+  assert.deepEqual(applied.packages, preview.packages);
+  const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
+  assert.equal(lock.packages["packages/core"].version, "0.2.0");
+  assert.equal(lock.packages["packages/addon"].version, "0.1.1");
+  assert.equal(lock.packages["packages/addon"].dependencies["@fixture/core"], "^0.2.0");
+  assert.equal(readFileSync(join(root, "packages/playground/package.json"), "utf8"), before[2]);
+  assert(!existsSync(join(root, ".changeset")));
+  write(state, { publishedVersions: { "@fixture/core": "0.1.0", "@fixture/addon": "0.1.0" }, approvedTargets: Object.fromEntries(applied.packages.map((p) => [p.name, p.version])) });
+  const replay = run();
+  assert.equal(replay.changedFiles.length, 0);
+  assert.deepEqual(replay.packages.map((p) => [p.name, p.version]), preview.packages.map((p) => [p.name, p.version]));
+  console.log("Production CLI preview, application, lockfile and approved replay passed.");
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}

@@ -38,7 +38,11 @@ const command = new Command("workspace-prepare-release")
   .option("--changesets-state <path>", "Optional verified publication state and approvedTargets/excludedPending/changelogs");
 command.parse();
 const values = command.opts();
-const result = values.engine === "changesets" ? await prepareWithChangesets() : prepareRelease(
+// Exact versions, package-json mode and prereleases retain their established resolver.
+const supportsChangesets = ["auto", "bump"].includes(values.versionMode) && ["patch", "minor", "major"].includes(values.versionBump);
+if (values.engine === "changesets" && !supportsChangesets && values.changesetsState)
+  throw new Error("Release state cannot be applied to native-only version modes");
+const result = values.engine === "changesets" && supportsChangesets ? await prepareWithChangesets() : prepareRelease(
   process.cwd(),
   values.package,
   {

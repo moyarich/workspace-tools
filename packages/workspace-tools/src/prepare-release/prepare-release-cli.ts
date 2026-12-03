@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { prepareRelease, hasChangesSinceRelease } from "./prepare-release.ts";
 import { planChangesetsRelease } from "./changesets-engine.mjs";
+import { gitReleaseNotes } from "./git-release-notes.mjs";
 import { finalizeChangelog } from "./keep-a-changelog.mjs";
 import { discoverPublishedVersions } from "./publication-state.mjs";
 import { workspacePackages, packageInfo } from "../workspace/workspace.ts";
@@ -35,6 +36,8 @@ const command = new Command("workspace-prepare-release")
   .option("--write", "Write manifests and package-lock.json; otherwise preview")
   .option("--manifest <path>", "Write release manifest JSON")
   .addOption(new Option("--engine <engine>", "Release preparation engine").choices(["native", "changesets"]).default("native"))
+  .option("--changelog", "Finalize changelogs for all planned releases")
+  .option("--changelog-from-git", "Include package-scoped Git commit notes (implies --changelog)")
   .option("--changesets-state <path>", "Optional verified publication state and approvedTargets/excludedPending/changelogs");
 command.parse();
 const values = command.opts();
@@ -42,6 +45,8 @@ const values = command.opts();
 const supportsChangesets = ["auto", "bump"].includes(values.versionMode) && ["patch", "minor", "major"].includes(values.versionBump);
 if (values.engine === "changesets" && !supportsChangesets && values.changesetsState)
   throw new Error("Release state cannot be applied to native-only version modes");
+if ((values.changelog || values.changelogFromGit) && (values.engine !== "changesets" || !supportsChangesets))
+  throw new Error("Changelog flags require the stable Changesets engine");
 const result = values.engine === "changesets" && supportsChangesets ? await prepareWithChangesets() : prepareRelease(
   process.cwd(),
   values.package,
@@ -70,31 +75,35 @@ async function prepareWithChangesets() {
   const selected = values.package === "all" ? eligible.filter((p) => hasChangesSinceRelease(root, p)) : eligible.filter((p) => [p.directory, p.manifest.name, p.directory.split("/").at(-1)].includes(values.package));
   if (!selected.length && values.package !== "all") throw new Error("No publishable package matches " + values.package);
   if (!selected.length && !Object.keys(state.approvedTargets ?? {}).length) return { schemaVersion: 1, packages: [], changedFiles: [] };
+  const publishedVersions = Object.hasOwn(state, "publishedVersions") ? state.publishedVersions : discoverPublishedVersions(root, eligible);
+  const allChangelogs = values.changelog || values.changelogFromGit;
   const plan = await planChangesetsRelease(root, eligible, selected, {
     mode: values.versionMode,
     bump: values.versionBump,
     initialVersion: values.initialVersion,
-    publishedVersions: Object.hasOwn(state, "publishedVersions") ? state.publishedVersions : discoverPublishedVersions(root, eligible),
+    publishedVersions,
     approvedTargets: state.approvedTargets,
-    generateDependencyNotes: state.changelogs !== undefined,
+    generateDependencyNotes: allChangelogs || state.changelogs !== undefined,
   });
   // Changelog preparation is explicitly enabled by the supplied state.
   // Existing consumers keep the manifest-only behavior.
-  if (state.changelogs !== undefined) {
-    if (!state.changelogs || typeof state.changelogs !== "object" || Array.isArray(state.changelogs))
+  if (allChangelogs || state.changelogs !== undefined) {
+    const changelogs = state.changelogs === undefined ? {} : state.changelogs;
+    if (!changelogs || typeof changelogs !== "object" || Array.isArray(changelogs))
       throw new Error("Invalid changelog state");
     const releaseNames = new Set(plan.packages.map((p) => p.name));
-    for (const name of Object.keys(state.changelogs)) {
+    for (const name of Object.keys(changelogs)) {
       if (!releaseNames.has(name)) throw new Error("Changelog requested for package outside release plan: " + name);
     }
     for (const pkg of plan.packages) {
-      if (!Object.hasOwn(state.changelogs, pkg.name)) continue;
-      const entry = state.changelogs[pkg.name];
+      if (!allChangelogs && !Object.hasOwn(changelogs, pkg.name)) continue;
+      const entry = Object.hasOwn(changelogs, pkg.name) ? changelogs[pkg.name] : {};
       if (!entry || typeof entry !== "object" || (entry.notes !== undefined && typeof entry.notes !== "string"))
         throw new Error("Invalid reviewed changelog notes: " + pkg.name);
       const file = resolve(root, pkg.directory, "CHANGELOG.md");
       const original = existsSync(file) ? readFileSync(file, "utf8") : "";
-      const reviewed = [entry.notes, plan.dependencyNotes[pkg.name]].filter(Boolean).join("\n\n");
+      const gitNotes = values.changelogFromGit ? gitReleaseNotes(root, pkg, publishedVersions[pkg.name]) : "";
+      const reviewed = [entry.notes, gitNotes, plan.dependencyNotes[pkg.name]].filter(Boolean).join("\n\n");
       const content = finalizeChangelog(original, pkg.version, reviewed, entry.links);
       if (content !== original) plan.updates.push({ file, content });
     }

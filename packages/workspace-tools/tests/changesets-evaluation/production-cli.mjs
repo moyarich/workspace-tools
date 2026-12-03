@@ -20,13 +20,22 @@ try {
     write(join(root, "packages", name, "package.json"), manifest);
   }
   const state = join(root, "state.json");
-  write(state, { publishedVersions: { "@fixture/core": "0.1.0", "@fixture/addon": "0.1.0" } });
+  const coreLog = join(root, "packages/core/CHANGELOG.md");
+  const addonLog = join(root, "packages/addon/CHANGELOG.md");
+  const originalLog = "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- Curated fix.\n\n## [0.1.0]\n\n- Historical notes.\n";
+  writeFileSync(coreLog, originalLog);
+  const changelogs = { "@fixture/core": { notes: "### Added\n\n- Reviewed feature." }, "@fixture/addon": {} };
+  write(state, { publishedVersions: { "@fixture/core": "0.1.0", "@fixture/addon": "0.1.0" }, changelogs });
   const run = (...args) => JSON.parse(execFileSync(process.execPath, [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--engine", "changesets", "--changesets-state", state, ...args], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, npm_config_offline: "true" } }));
   const before = Object.keys(manifests).map((name) => readFileSync(join(root, "packages", name, "package.json"), "utf8"));
   const preview = run();
   assert.deepEqual(Object.fromEntries(preview.packages.map((p) => [p.name, p.version])), { "@fixture/core": "0.2.0", "@fixture/addon": "0.1.1" });
   assert.deepEqual(Object.keys(manifests).map((name) => readFileSync(join(root, "packages", name, "package.json"), "utf8")), before);
   assert(!existsSync(join(root, "package-lock.json")));
+  assert.equal(readFileSync(coreLog, "utf8"), originalLog);
+  assert(!existsSync(addonLog));
+  assert(preview.changedFiles.includes(coreLog));
+  assert(preview.changedFiles.includes(addonLog));
   // Persist the machine-readable manifest separately from npm's output.
   const output = join(root, "release.json");
   execFileSync(process.execPath, [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--engine", "changesets", "--changesets-state", state, "--write", "--manifest", output], { cwd: root, stdio: "pipe", env: { ...process.env, npm_config_offline: "true" } });
@@ -38,7 +47,13 @@ try {
   assert.equal(lock.packages["packages/addon"].dependencies["@fixture/core"], "^0.2.0");
   assert.equal(readFileSync(join(root, "packages/playground/package.json"), "utf8"), before[2]);
   assert(!existsSync(join(root, ".changeset")));
-  write(state, { publishedVersions: { "@fixture/core": "0.1.0", "@fixture/addon": "0.1.0" }, approvedTargets: Object.fromEntries(applied.packages.map((p) => [p.name, p.version])) });
+  const finalized = readFileSync(coreLog, "utf8");
+  assert(finalized.includes("## [Unreleased]\n\n## [0.2.0]"));
+  assert(finalized.includes("### Added\n\n- Reviewed feature."));
+  assert(finalized.includes("### Fixed\n\n- Curated fix."));
+  assert(finalized.includes("## [0.1.0]\n\n- Historical notes."));
+  assert(readFileSync(addonLog, "utf8").includes("### Changed\n\n- Updated @fixture/core to 0.2.0."));
+  write(state, { publishedVersions: { "@fixture/core": "0.1.0", "@fixture/addon": "0.1.0" }, approvedTargets: Object.fromEntries(applied.packages.map((p) => [p.name, p.version])), changelogs });
   const replay = run();
   assert.equal(replay.changedFiles.length, 0);
   assert.deepEqual(replay.packages.map((p) => [p.name, p.version]), preview.packages.map((p) => [p.name, p.version]));

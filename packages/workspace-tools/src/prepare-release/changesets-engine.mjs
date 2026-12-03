@@ -1,4 +1,6 @@
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { resolve, relative, isAbsolute, sep } from "node:path";
 import { assembleReleasePlan } from "@changesets/assemble-release-plan";
@@ -95,7 +97,25 @@ export async function planChangesetsRelease(root, eligible, selected, options) {
     const actualWorkspace = { ...workspace, packages: packages.map((p) => ({
       ...p, packageJson: JSON.parse(readFileSync(resolve(p.dir, "package.json"), "utf8")),
     })) };
-    await applyReleasePlan(plan, actualWorkspace, config);
+    // Generate native dependency-note lines in scratch only, before the
+    // structural adapter merges reviewed notes into the real changelog.
+    let applicationConfig = config;
+    if (options.generateDependencyNotes) {
+      execFileSync("git", ["init", "-q"], { cwd: scratch, stdio: "pipe" });
+      const formatter = resolve(rootDir, "formatter.mjs");
+      writeFileSync(formatter, 'export const getReleaseLine = () => "";\nexport const getDependencyReleaseLine = (_, dependencies) => dependencies.map((d) => "- Updated " + d.name + " to " + d.newVersion + ".").join("\\n");\n');
+      applicationConfig = { ...config, changelog: [pathToFileURL(formatter).href, null] };
+    }
+    await applyReleasePlan(plan, actualWorkspace, applicationConfig);
+    const dependencyNotes = Object.create(null);
+    if (options.generateDependencyNotes) {
+      for (const release of releases) {
+        const pkg = packages.find((p) => p.packageJson.name === release.name);
+        const log = readFileSync(resolve(pkg.dir, "CHANGELOG.md"), "utf8");
+        const lines = log.split("\n").filter((line) => line.startsWith("- Updated "));
+        if (lines.length) dependencyNotes[release.name] = "### Changed\n\n" + lines.join("\n");
+      }
+    }
     const updates = [];
     for (const pkg of eligible) {
       const dir = resolve(scratch, relative(root, resolve(root, pkg.directory)));
@@ -114,6 +134,7 @@ export async function planChangesetsRelease(root, eligible, selected, options) {
       }),
       updates,
       pending,
+      dependencyNotes,
     };
   } finally {
     rmSync(scratch, { recursive: true, force: true });

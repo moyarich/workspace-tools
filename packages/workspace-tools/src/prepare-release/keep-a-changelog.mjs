@@ -76,3 +76,16 @@ export function finalizeChangelog(original, version, generatedNotes = "", links,
   }
   return output;
 }
+
+
+// Extract the target entry only, excluding historical entries and link definitions.
+export function releaseChangelogEntry(markdown, version) {
+  const target = sections(markdown).find((entry) =>
+    entry.heading === "[" + version + "]" || entry.heading.startsWith("[" + version + "] - "));
+  if (!target) throw new Error("Missing finalized changelog entry: " + version);
+  const body = target.body.replace(/^\[[^\]\n]+\]:[^\n]*$/gm, "").trim();
+  const date = /^\[\S+\] - (\d{4}-\d{2}-\d{2})$/.exec(target.heading)?.[1] ?? null;
+  const structured = Object.fromEntries([...notes(body)].map(([category, lines]) =>
+    [category.toLowerCase(), lines.map((line) => line.slice(2))]));
+  return { date, markdown: "## " + target.heading + "\n\n" + body + "\n", changelog: structured };
+}

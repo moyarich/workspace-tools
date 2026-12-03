@@ -58,6 +58,28 @@ try {
   assert.equal(replay.changedFiles.length, 0);
   assert.deepEqual(replay.packages.map((p) => [p.name, p.version]), preview.packages.map((p) => [p.name, p.version]));
   console.log("Production CLI preview, application, lockfile and approved replay passed.");
+
+  // Exercise real CLI discovery via an isolated npm executable fixture.
+  // No network, registry token, or consumer configuration is required.
+  const mockBin = join(root, "mock-bin");
+  mkdirSync(mockBin);
+  const npmMock = join(mockBin, "npm");
+  writeFileSync(npmMock, '#!/usr/bin/env node\n' + [
+    'const args = process.argv.slice(2);',
+    'if (args[0] !== "view" || args[2] !== "versions" || !args.includes("--prefer-online")) process.exit(99);',
+    'if (process.env.FIXTURE_REGISTRY_FAILURE) { console.error("E404"); process.exit(1); }',
+    'if (args[1] === "@fixture/core") console.log(JSON.stringify(["0.1.0", "0.3.0-beta.1", "0.0.9"]));',
+    'else if (args[1] === "@fixture/addon") console.log(JSON.stringify("0.1.0"));',
+    'else process.exit(98);',
+  ].join("\n") + "\n", { mode: 0o755 });
+  const args = [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--engine", "changesets"];
+  const env = { ...process.env, PATH: mockBin + ":" + process.env.PATH };
+  const discovered = JSON.parse(execFileSync(process.execPath, args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
+  assert.equal(discovered.packages.find((p) => p.name === "@fixture/core").version, "0.2.0");
+  assert(discovered.pending.includes("@fixture/addon"));
+  assert.throws(() => execFileSync(process.execPath, args, { cwd: root, env: { ...env, FIXTURE_REGISTRY_FAILURE: "1" }, stdio: ["ignore", "pipe", "pipe"] }), /Unable to verify publication state/);
+  console.log("Automatic registry discovery and fail-closed errors passed.");
+
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

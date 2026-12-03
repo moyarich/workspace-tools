@@ -11,7 +11,7 @@ import {
 /** Only release packages whose source changed since their latest package tag.
  * If no tag or git history is available, retain the first-release behavior.
  */
-function hasChangesSinceRelease(
+export function hasChangesSinceRelease(
   root: string,
   pkg: ReturnType<typeof packageInfo>,
 ): boolean {

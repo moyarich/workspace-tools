@@ -45,25 +45,25 @@ Run from the workspace root with the updated package installed. `workspace-prepa
 
 ```sh
 # Preview changed publishable packages
-npm exec -- workspace-prepare-release --package all --engine changesets
+npm exec -- workspace-prepare-release --package all
 
 # Preview a specific package's minor release
-npm exec -- workspace-prepare-release --package @example/core --engine changesets --version-mode bump --version-bump minor
+npm exec -- workspace-prepare-release --package @example/core --version-mode bump --version-bump minor
 
 # Apply versions and dependency updates, export the release plan
-npm exec -- workspace-prepare-release --package all --engine changesets --write --manifest release-manifest.json
+npm exec -- workspace-prepare-release --package all --write --manifest release-manifest.json
 
 # Generate release notes from Git without repository file changes
-npm exec -- workspace-prepare-release --package all --engine changesets --changelog-from-git --changelog-output stdout
+npm exec -- workspace-prepare-release --package all --changelog-from-git --changelog-output stdout
 
 # Apply version changes while returning notes as JSON, not writing changelogs
-npm exec -- workspace-prepare-release --package all --engine changesets --changelog-from-git --changelog-output json --write
+npm exec -- workspace-prepare-release --package all --changelog-from-git --changelog-output json --write
 
 # Finalize physical changelogs from existing Unreleased and dependency notes
-npm exec -- workspace-prepare-release --package all --engine changesets --changelog --write
+npm exec -- workspace-prepare-release --package all --changelog --write
 
 # Include Git notes when writing physical changelogs
-npm exec -- workspace-prepare-release --package all --engine changesets --changelog-from-git --write
+npm exec -- workspace-prepare-release --package all --changelog-from-git --write
 ```
 
 Replace `@example/core` with a real workspace package.
@@ -73,7 +73,6 @@ Replace `@example/core` with a real workspace package.
 | Option | Values / behavior |
 | --- | --- |
 | `--package <selector>` | Required: all, package name, directory or directory basename |
-| `--engine <engine>` | native (default), changesets |
 | `--version-mode <mode>` | auto (default), bump, package-json, exact |
 | `--version-bump <bump>` | patch (default), minor, major, prepatch, preminor, premajor, prerelease |
 | `--initial-version <version>` | Initial version; default 0.1.0 |
@@ -125,7 +124,7 @@ Git notes use non-merge commit subjects scoped to the package since its verified
 
 ### Publication state
 
-The opt-in Changesets engine discovers stable published versions through npm and respects package registry configuration. Registry failures never imply first publication. An explicit state file can supply verified versions, approved targets, unrelated pending packages and reviewed notes:
+Workspace Tools discovers stable published versions through npm and respects package registry configuration. Registry failures never imply first publication. An explicit state file can supply verified versions, approved targets, unrelated pending packages and reviewed notes:
 
 ```json
 {
@@ -152,14 +151,14 @@ The opt-in Changesets engine discovers stable published versions through npm and
 ```
 
 ```sh
-npm exec -- workspace-prepare-release --package @example/core --engine changesets --version-mode bump --version-bump minor --changesets-state release-state.json
+npm exec -- workspace-prepare-release --package @example/core --version-mode bump --version-bump minor --changesets-state release-state.json
 ```
 
 The values above are illustrative. If provided, publishedVersions must cover all eligible publishable packages; null means confirmed unpublished. Approved targets participate in planning. Unrelated ahead-of-published packages must be reviewed before applying changes; excludedPending acknowledges packages that may remain pending. Reviewed changelog entries must refer to packages in the release plan.
 
-### Engine compatibility
+### Version-mode compatibility
 
-The native engine remains the default. Changesets is an internal dependency used for stable auto/bump planning and dependency propagation; no Changesets CLI or `.changeset` directory is required. Exact, package-json and prerelease requests retain the native resolver. Changelog flags and non-file output modes require stable Changesets requests. Private packages remain protected. Existing release identity, tagging, publication and reusable workflows are unchanged.
+Changesets is selected automatically for stable auto/bump planning and dependency propagation; no Changesets CLI or `.changeset` directory is required. Exact, package-json and prerelease requests retain the native resolver. Changelog flags and non-file output modes require stable auto/bump requests. Private packages remain protected. Existing release identity, tagging, publication and reusable workflows are unchanged.
 
 ## Further information
 

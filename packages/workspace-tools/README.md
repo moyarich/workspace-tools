@@ -51,6 +51,16 @@ The opt-in engine reads stable published versions from npm, respecting configure
 
 Use `--changelog` to finalize existing Unreleased notes and dependency notes for every planned package, or `--changelog-from-git` to additionally generate notes from package-scoped non-merge commits (implies `--changelog`). Both flags require the stable Changesets engine. New headings use the UTC preparation date. Git generation requires full history and matching published package tags (confirmed first releases use all history). Preview first; add `--write` to apply. Reviewed state-file notes remain supported.
 
+### Changelog output destinations
+
+```sh
+npm exec -- workspace-prepare-release --package all --engine changesets --changelog-from-git --changelog-output stdout
+npm exec -- workspace-prepare-release --package all --engine changesets --changelog-from-git --changelog-output json
+npm exec -- workspace-prepare-release --package all --engine changesets --changelog-from-git --changelog-output file --write
+```
+
+`file` (default) preserves the normal JSON release plan and schedules changelog updates when generation is enabled; `--write` applies them. `stdout` emits only Markdown for the planned release entries, with a package heading for each. `json` emits the release plan plus a `changelogs` array with package name, version, date, Markdown, and categorized notes. Both non-file modes enable changelog generation and never update `CHANGELOG.md`, even with `--write` (which still applies version/dependency changes and updates the lockfile). Existing changelog notes are read if present. `--manifest` always exports the original release manifest schema independently of stdout formatting. Without `--write` and `--manifest`, no repository files are written.
+
 Exact, package-json and prerelease modes retain the native resolver. The native engine remains the default.
 
 ## Further information

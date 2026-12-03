@@ -140,6 +140,24 @@ try {
   assert(generated.includes("Curated pending note."));
   record("native changelog boundary", { generated, unreleasedStillPresent: true, requiresKeepAChangelogAdapter: true });
 
+
+  // Reuse native release-note generation but let the adapter own the layout.
+  // Categories are supplied by curated input, not guessed from version bumps.
+  const { finalizeChangelog } = await import("./keep-a-changelog.mjs");
+  const nativeEntry = generated.slice(generated.indexOf("### Minor Changes"), generated.indexOf("## [Unreleased]"));
+  const reviewedNotes = "### Added\n\n" + nativeEntry.split("\n").filter((line) => line.startsWith("- ")).join("\n");
+  const finalized = finalizeChangelog(curated, "0.2.0", reviewedNotes);
+  const expected = "# Changelog\n\n## [Unreleased]\n\n## [0.2.0]\n\n### Added\n\n- Reviewed feature.\n\n### Fixed\n\n- Curated pending note.\n\n## [0.1.0] - 2026-01-01\n\n- Historical notes.\n";
+  assert.equal(finalized, expected);
+  assert.equal(finalizeChangelog(finalized, "0.2.0", reviewedNotes), finalized);
+  assert.equal(finalizeChangelog(curated, "0.2.0", "### Fixed\n\n- Curated pending note.").match(/Curated pending note/g).length, 1);
+  assert.throws(() => finalizeChangelog(curated, "0.2.0", "### Minor Changes\n\n- Unclassified note."), /Unsupported note category/);
+  assert.throws(() => finalizeChangelog(curated.replace("## [0.1.0]", "## [0.2.0]"), "0.2.0", reviewedNotes), /require review/);
+  assert.throws(() => finalizeChangelog("# Changelog\n\n## [0.1.0]\n\n- Historical note.\n", "0.2.0", reviewedNotes), /leading Unreleased/);
+  const links = "\n[Unreleased]: https://example.com/compare/v0.1.0...HEAD\n[0.1.0]: https://example.com/releases/v0.1.0\n";
+  assert(finalizeChangelog(curated + links, "0.2.0", reviewedNotes).endsWith(links));
+  record("Keep a Changelog structural adapter", { finalized, replayIdentical: true, duplicatesRemoved: true, ambiguousInputsRejected: true, historicalLinksPreserved: true });
+
   console.log(JSON.stringify(results, null, 2));
 } finally {
   rmSync(root, { recursive: true, force: true });

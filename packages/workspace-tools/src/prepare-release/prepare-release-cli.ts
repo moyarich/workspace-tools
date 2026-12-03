@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { prepareRelease, hasChangesSinceRelease } from "./prepare-release.ts";
 import { planChangesetsRelease } from "./changesets-engine.mjs";
 import { finalizeChangelog } from "./keep-a-changelog.mjs";
+import { discoverPublishedVersions } from "./publication-state.mjs";
 import { workspacePackages, packageInfo } from "../workspace/workspace.ts";
 import { execFileSync } from "node:child_process";
 const command = new Command("workspace-prepare-release")
@@ -34,7 +35,7 @@ const command = new Command("workspace-prepare-release")
   .option("--write", "Write manifests and package-lock.json; otherwise preview")
   .option("--manifest <path>", "Write release manifest JSON")
   .addOption(new Option("--engine <engine>", "Release preparation engine").choices(["native", "changesets"]).default("native"))
-  .option("--changesets-state <path>", "JSON containing verified publishedVersions and optional approvedTargets/excludedPending/changelogs");
+  .option("--changesets-state <path>", "Optional verified publication state and approvedTargets/excludedPending/changelogs");
 command.parse();
 const values = command.opts();
 const result = values.engine === "changesets" ? await prepareWithChangesets() : prepareRelease(
@@ -56,9 +57,9 @@ if (values.manifest)
 console.log(JSON.stringify(result, null, 2));
 
 async function prepareWithChangesets() {
-  if (!values.changesetsState) throw new Error("--changesets-state is required for the opt-in engine");
   const root = process.cwd();
-  const state = JSON.parse(readFileSync(resolve(values.changesetsState), "utf8"));
+  const state = values.changesetsState ? JSON.parse(readFileSync(resolve(values.changesetsState), "utf8")) : {};
+  if (!state || typeof state !== "object" || Array.isArray(state)) throw new Error("Invalid release state");
   const eligible = workspacePackages(root).filter((p) => p.manifest.private !== true);
   const rootManifest = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
   if (rootManifest.private !== true) eligible.unshift(packageInfo(root, "."));
@@ -68,7 +69,7 @@ async function prepareWithChangesets() {
   const plan = await planChangesetsRelease(root, eligible, selected, {
     mode: values.versionMode,
     bump: values.versionBump,
-    publishedVersions: state.publishedVersions,
+    publishedVersions: Object.hasOwn(state, "publishedVersions") ? state.publishedVersions : discoverPublishedVersions(root, eligible),
     approvedTargets: state.approvedTargets,
     generateDependencyNotes: state.changelogs !== undefined,
   });

@@ -23,8 +23,8 @@ const config = {
 const bumpTypes = ["patch", "minor", "major"];
 
 // The caller supplies verified publication state. No release is inferred from
-// a Git tag alone. This opt-in adapter handles stable, previously published
-// packages; unsupported inputs fail before any real file changes.
+// a Git tag alone. Explicit null denotes a verified unpublished package;
+// missing publication state is not equivalent to null. Unsupported inputs fail before any real file changes.
 export async function planChangesetsRelease(root, eligible, selected, options) {
   if (!["auto", "bump"].includes(options.mode) || !bumpTypes.includes(options.bump ?? "patch"))
     throw new Error("Changesets engine supports stable auto/bump modes only; use native for other modes");
@@ -38,16 +38,35 @@ export async function planChangesetsRelease(root, eligible, selected, options) {
     if (!originals.has(name)) throw new Error("Unknown approved package: " + name);
     selectedNames.add(name);
   }
+  const initial = options.initialVersion ?? "0.1.0";
+  if (!semver.valid(initial) || semver.prerelease(initial)) throw new Error("Invalid initial stable version");
+  const firstTargets = new Map();
   const scratch = mkdtempSync(resolve(tmpdir(), "workspace-release-plan-"));
   try {
     const packages = [];
     const requests = [];
     for (const pkg of eligible) {
       const { name, version } = pkg.manifest;
-      const baseline = Object.hasOwn(published, name) ? published[name] : undefined;
-      if (!semver.valid(baseline) || semver.prerelease(baseline) || !semver.valid(version) || semver.prerelease(version))
-        throw new Error("Missing or unsupported stable publication state for " + name + "; use native for first releases/prereleases");
-      if (semver.lt(version, baseline)) throw new Error("Manifest behind published version: " + name);
+      const known = Object.hasOwn(published, name);
+      const first = known && published[name] === null;
+      let baseline = known ? published[name] : undefined;
+      if ((!first && (!semver.valid(baseline) || semver.prerelease(baseline))) || !semver.valid(version) || semver.prerelease(version))
+        throw new Error("Missing or unsupported stable publication state for " + name + "; use native for prereleases");
+      if (!first && semver.lt(version, baseline)) throw new Error("Manifest behind published version: " + name);
+      if (first) {
+        // A synthetic predecessor is planning-only, never publication metadata.
+        const minimum = options.mode === "bump" ? semver.inc(version, options.bump ?? "patch") : (semver.gt(version, initial) ? version : initial);
+        const target = Object.hasOwn(approved, name) ? approved[name] : minimum;
+        if (!semver.valid(target) || semver.prerelease(target) || semver.lt(target, version) || (selected.some((p) => p.manifest.name === name) && options.mode === "auto" && semver.lt(target, minimum)))
+          throw new Error("Invalid initial release target: " + name);
+        if (!selectedNames.has(name)) baseline = version;
+        else {
+          const { major, minor, patch } = semver.parse(target);
+          baseline = patch ? major + "." + minor + "." + (patch - 1) : minor ? major + "." + (minor - 1) + ".0" : major ? (major - 1) + ".0.0" : null;
+          if (!baseline) throw new Error("Initial target requires native exact-version path: " + name);
+          firstTargets.set(name, target);
+        }
+      }
       const directory = relative(root, resolve(root, pkg.directory));
       if (isAbsolute(directory) || directory === ".." || directory.startsWith(".." + sep))
         throw new Error("Package directory escapes workspace: " + name);
@@ -59,7 +78,7 @@ export async function planChangesetsRelease(root, eligible, selected, options) {
       // Prevent Changesets from modifying private manifests or the actual checkout.
       packages.push({ dir, packageJson: { ...packageJson, version: baseline } });
       if (!selectedNames.has(name)) continue;
-      const minimum = semver.inc(baseline, options.mode === "auto" ? "patch" : options.bump ?? "patch");
+      const minimum = first ? firstTargets.get(name) : semver.inc(baseline, options.mode === "auto" ? "patch" : options.bump ?? "patch");
       const approvedTarget = Object.hasOwn(approved, name) ? approved[name] : undefined;
       const target = approvedTarget ?? (semver.gt(version, minimum) ? version : minimum);
       if (!semver.valid(target) || semver.lt(target, version) || (selected.some((p) => p.manifest.name === name) && semver.lt(target, minimum)))
@@ -83,6 +102,8 @@ export async function planChangesetsRelease(root, eligible, selected, options) {
       const actual = originals.get(release.name);
       if (!actual || semver.lt(release.newVersion, actual.manifest.version))
         throw new Error("Release would downgrade manifest: " + release.name);
+      if (published[release.name] === null && firstTargets.get(release.name) !== release.newVersion)
+        throw new Error("Unpublished dependent requires explicit initial release selection: " + release.name);
       if (Object.hasOwn(approved, release.name) && approved[release.name] !== release.newVersion)
         throw new Error("Approved target conflicts with plan: " + release.name);
     }
@@ -126,7 +147,7 @@ export async function planChangesetsRelease(root, eligible, selected, options) {
     // Report ahead-of-published packages not selected for release. The CLI
     // requires explicit reconciliation before writing; preview stays read-only.
     const planned = new Set(releases.map((r) => r.name));
-    const pending = eligible.filter((p) => !planned.has(p.manifest.name) && semver.gt(p.manifest.version, published[p.manifest.name])).map((p) => p.manifest.name);
+    const pending = eligible.filter((p) => !planned.has(p.manifest.name) && published[p.manifest.name] !== null && semver.gt(p.manifest.version, published[p.manifest.name])).map((p) => p.manifest.name);
     return {
       packages: releases.map((r) => {
         const p = originals.get(r.name);

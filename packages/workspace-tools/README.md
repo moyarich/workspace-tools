@@ -49,6 +49,8 @@ Add `--write` to update manifests and synchronize the root npm lockfile. Use `--
 
 The opt-in engine reads stable published versions from npm, respecting configured registries. For an explicitly verified first release, supply `--changesets-state <path>` with `publishedVersions` mapping package names to stable versions or `null` (confirmed unpublished). Registry errors stop preparation rather than being interpreted as first releases. The state may also include `approvedTargets` for previously approved versions and `excludedPending` for unrelated pending packages. An optional `changelogs` mapping accepts reviewed Keep a Changelog notes and comparison-link context.
 
+Use `--changelog` to finalize existing Unreleased notes and dependency notes for every planned package, or `--changelog-from-git` to additionally generate notes from package-scoped non-merge commits (implies `--changelog`). Both flags require the stable Changesets engine. New headings use the UTC preparation date. Git generation requires full history and matching published package tags (confirmed first releases use all history). Preview first; add `--write` to apply. Reviewed state-file notes remain supported.
+
 Exact, package-json and prerelease modes retain the native resolver. The native engine remains the default.
 
 ## Further information

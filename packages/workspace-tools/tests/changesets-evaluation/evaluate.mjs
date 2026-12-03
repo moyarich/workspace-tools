@@ -101,6 +101,45 @@ try {
   assert.equal(baseline.releases.find((r) => r.name === "@example/core").newVersion, "0.2.0");
   record("already-bumped manifests", { directRepeat: "0.3.0", publishedBaseline: "0.2.0", requiresPolicy: true });
   assert(!existsSync(join(root, ".changeset")));
+
+  // Replay the actual planned dependency graph from published manifest snapshots.
+  const published = structuredClone(packages);
+  const replay = assembleReleasePlan(changesets, published, config, undefined);
+  assert.deepEqual(replay.releases, plan.releases);
+  const replayBefore = snapshot();
+  await applyReleasePlan(replay, readPackages(), config);
+  assert.deepEqual(snapshot(), replayBefore, "Replaying the same validated plan should be byte-idempotent");
+  record("full plan replay", { identicalReleasePlan: true, identicalFiles: true });
+
+  // Stable bump types cannot express arbitrary exact versions or npm prerelease modes.
+  for (const [type, expected] of [["patch", "0.1.1"], ["minor", "0.2.0"], ["major", "1.0.0"]]) {
+    const candidate = assembleReleasePlan([{ id: "stable", summary: "Stable bump", releases: [{ name: "@example/core", type }] }], structuredClone(packages), config, undefined);
+    assert.equal(candidate.releases.find((r) => r.name === "@example/core").newVersion, expected);
+  }
+  const exact = prepareRelease(root, "@example/core", { mode: "exact", exactVersion: "5.2.3" });
+  assert.equal(exact.packages.find((p) => p.name === "@example/core").version, "5.2.3");
+  const prerelease = prepareRelease(root, "@example/core", { mode: "bump", bump: "preminor" });
+  assert.equal(prerelease.packages.find((p) => p.name === "@example/core").version, "0.3.0-0");
+  record("version mode boundary", { stableBumps: true, exact: "5.2.3", preminor: "0.3.0-0", retainExistingResolver: true });
+
+  // A custom formatter can be loaded without installing the CLI. Use an isolated
+  // git repository for the library's changeset provenance lookup.
+  const { execFileSync } = await import("node:child_process");
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  const formatter = join(root, "evaluation-changelog.mjs");
+  writeFileSync(formatter, 'export const getReleaseLine = (change) => "- " + change.summary;\nexport const getDependencyReleaseLine = () => "";\n');
+  const coreLog = join(root, "packages/core/CHANGELOG.md");
+  const curated = "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- Curated pending note.\n\n## [0.1.0] - 2026-01-01\n\n- Historical notes.\n";
+  writeFileSync(coreLog, curated);
+  const changelogConfig = { ...config, changelog: [pathToFileURL(formatter).href, null] };
+  await applyReleasePlan(plan, readPackages(), changelogConfig);
+  const generated = readFileSync(coreLog, "utf8");
+  assert(generated.includes("Reviewed feature."));
+  assert(generated.includes("## [Unreleased]"));
+  assert(generated.includes("## [0.1.0] - 2026-01-01\n\n- Historical notes."));
+  assert(generated.includes("Curated pending note."));
+  record("native changelog boundary", { generated, unreleasedStillPresent: true, requiresKeepAChangelogAdapter: true });
+
   console.log(JSON.stringify(results, null, 2));
 } finally {
   rmSync(root, { recursive: true, force: true });

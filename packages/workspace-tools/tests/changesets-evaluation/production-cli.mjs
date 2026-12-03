@@ -98,6 +98,22 @@ try {
   assert.equal(firstRun().changedFiles.length, 0);
   console.log("Explicit first release, custom initial version, and replay passed.");
 
+  // Unsupported version modes must use the established resolver without npm
+  // registry discovery, even when the Changesets engine is explicitly selected.
+  const nativeArgs = [cli, "--package", "@fixture/core"];
+  const nativeRun = (...args) => JSON.parse(execFileSync(process.execPath, [...nativeArgs, ...args], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...env, FIXTURE_REGISTRY_FAILURE: "1" } }));
+  for (const mode of [
+    ["--version-mode", "exact", "--exact-version", "5.2.3"],
+    ["--version-mode", "package-json"],
+    ["--version-mode", "bump", "--version-bump", "preminor"],
+    ["--version-mode", "bump", "--version-bump", "prerelease"],
+  ]) {
+    assert.deepEqual(nativeRun(...mode, "--engine", "changesets"), nativeRun(...mode, "--engine", "native"));
+  }
+  assert.throws(() => nativeRun("--version-mode", "exact", "--exact-version", "5.2.3", "--engine", "changesets", "--changesets-state", state), /Release state cannot be applied/);
+  console.log("Native-only version modes retain identical release manifests.");
+
+
 
 } finally {
   rmSync(root, { recursive: true, force: true });

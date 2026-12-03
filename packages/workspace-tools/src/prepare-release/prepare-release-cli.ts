@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { prepareRelease, hasChangesSinceRelease } from "./prepare-release.ts";
 import { planChangesetsRelease } from "./changesets-engine.mjs";
 import { gitReleaseNotes } from "./git-release-notes.mjs";
-import { finalizeChangelog } from "./keep-a-changelog.mjs";
+import { finalizeChangelog, releaseChangelogEntry } from "./keep-a-changelog.mjs";
 import { discoverPublishedVersions } from "./publication-state.mjs";
 import { workspacePackages, packageInfo } from "../workspace/workspace.ts";
 import { execFileSync } from "node:child_process";
@@ -38,6 +38,7 @@ const command = new Command("workspace-prepare-release")
   .addOption(new Option("--engine <engine>", "Release preparation engine").choices(["native", "changesets"]).default("native"))
   .option("--changelog", "Finalize changelogs for all planned releases")
   .option("--changelog-from-git", "Include package-scoped Git commit notes (implies --changelog)")
+  .addOption(new Option("--changelog-output <mode>", "Changelog destination (file, Markdown stdout, or JSON)").choices(["file", "stdout", "json"]).default("file"))
   .option("--changesets-state <path>", "Optional verified publication state and approvedTargets/excludedPending/changelogs");
 command.parse();
 const values = command.opts();
@@ -45,7 +46,9 @@ const values = command.opts();
 const supportsChangesets = ["auto", "bump"].includes(values.versionMode) && ["patch", "minor", "major"].includes(values.versionBump);
 if (values.engine === "changesets" && !supportsChangesets && values.changesetsState)
   throw new Error("Release state cannot be applied to native-only version modes");
-if ((values.changelog || values.changelogFromGit) && (values.engine !== "changesets" || !supportsChangesets))
+const outputNotes = values.changelogOutput !== "file";
+const generatedChangelogs = [];
+if ((values.changelog || values.changelogFromGit || outputNotes) && (values.engine !== "changesets" || !supportsChangesets))
   throw new Error("Changelog flags require the stable Changesets engine");
 const result = values.engine === "changesets" && supportsChangesets ? await prepareWithChangesets() : prepareRelease(
   process.cwd(),
@@ -63,7 +66,13 @@ if (values.manifest)
     resolve(values.manifest),
     JSON.stringify(result, null, 2) + "\n",
   );
-console.log(JSON.stringify(result, null, 2));
+if (values.changelogOutput === "stdout") {
+  process.stdout.write(generatedChangelogs.map(({ name, markdown }) => "# " + name + "\n\n" + markdown.trimEnd()).join("\n\n") + (generatedChangelogs.length ? "\n" : ""));
+} else if (values.changelogOutput === "json") {
+  console.log(JSON.stringify({ ...result, changelogs: generatedChangelogs }, null, 2));
+} else {
+  console.log(JSON.stringify(result, null, 2));
+}
 
 async function prepareWithChangesets() {
   const root = process.cwd();
@@ -76,7 +85,7 @@ async function prepareWithChangesets() {
   if (!selected.length && values.package !== "all") throw new Error("No publishable package matches " + values.package);
   if (!selected.length && !Object.keys(state.approvedTargets ?? {}).length) return { schemaVersion: 1, packages: [], changedFiles: [] };
   const publishedVersions = Object.hasOwn(state, "publishedVersions") ? state.publishedVersions : discoverPublishedVersions(root, eligible);
-  const allChangelogs = values.changelog || values.changelogFromGit;
+  const allChangelogs = values.changelog || values.changelogFromGit || outputNotes;
   const plan = await planChangesetsRelease(root, eligible, selected, {
     mode: values.versionMode,
     bump: values.versionBump,
@@ -105,7 +114,11 @@ async function prepareWithChangesets() {
       const gitNotes = values.changelogFromGit ? gitReleaseNotes(root, pkg, publishedVersions[pkg.name]) : "";
       const reviewed = [entry.notes, gitNotes, plan.dependencyNotes[pkg.name]].filter(Boolean).join("\n\n");
       const content = finalizeChangelog(original, pkg.version, reviewed, entry.links);
-      if (content !== original) plan.updates.push({ file, content });
+      if (outputNotes) {
+        generatedChangelogs.push({ name: pkg.name, version: pkg.version, ...releaseChangelogEntry(content, pkg.version) });
+      } else if (content !== original) {
+        plan.updates.push({ file, content });
+      }
     }
   }
   if (values.write) {

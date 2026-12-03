@@ -15,14 +15,19 @@ function sections(markdown) {
 function notes(body) {
   const result = new Map();
   let category;
+  let entry;
   for (const line of body.trim().split("\n")) {
     if (!line.trim()) continue;
     if (line.startsWith("### ")) {
+      entry = undefined;
       category = line.slice(4).trim();
       if (!categories.includes(category)) throw new Error("Unsupported note category: " + category);
       if (!result.has(category)) result.set(category, []);
     } else if (category && line.startsWith("- ")) {
-      result.get(category).push(line);
+      entry = result.get(category);
+      entry.push(line);
+    } else if (entry && /^ {2,}\S/.test(line)) {
+      entry[entry.length - 1] += "\n" + line;
     } else {
       throw new Error("Unsupported note structure: " + line);
     }
@@ -32,7 +37,8 @@ function notes(body) {
 
 // generatedNotes is extracted from Changesets output by the caller. Explicit
 // categories are supplied by the release request, not inferred from bump type.
-export function finalizeChangelog(original, version, generatedNotes = "") {
+export function finalizeChangelog(original, version, generatedNotes = "", links) {
+  if (!original.trim()) original = "# Changelog\n\n## [Unreleased]\n";
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("Expected stable version");
   if (original.includes("\r") || /^\s*```|^\s*~~~/m.test(original)) {
     throw new Error("Unsupported changelog formatting");
@@ -56,5 +62,16 @@ export function finalizeChangelog(original, version, generatedNotes = "") {
     "### " + category + "\n\n" + [...new Set(pending.get(category))].join("\n")
   ).join("\n\n");
   if (!body) throw new Error("No release notes");
-  return original.slice(0, unreleased[0].start) + "## [Unreleased]\n\n## [" + version + "]\n\n" + body + "\n\n" + original.slice(unreleased[0].end);
+  let output = original.slice(0, unreleased[0].start) + "## [Unreleased]\n\n## [" + version + "]\n\n" + body + "\n\n" + original.slice(unreleased[0].end);
+  if (links) {
+    const { repository, tag, previousTag } = links;
+    if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repository) || !tag) throw new Error("Invalid release link context");
+    const unreleasedLink = "[Unreleased]: " + repository + "/compare/" + encodeURIComponent(tag) + "...HEAD";
+    const versionLink = "[" + version + "]: " + repository + (previousTag ? "/compare/" + encodeURIComponent(previousTag) + "..." + encodeURIComponent(tag) : "/releases/tag/" + encodeURIComponent(tag));
+    if (/^\[Unreleased\]:.*$/m.test(output)) output = output.replace(/^\[Unreleased\]:.*$/m, unreleasedLink);
+    else output = output.trimEnd() + "\n\n" + unreleasedLink + "\n";
+    if (output.split("\n").some((line) => line.startsWith("[" + version + "]:"))) throw new Error("Existing target link requires review");
+    output = output.trimEnd() + "\n" + versionLink + "\n";
+  }
+  return output;
 }

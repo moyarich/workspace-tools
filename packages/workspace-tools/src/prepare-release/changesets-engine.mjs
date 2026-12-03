@@ -67,7 +67,15 @@ export async function planChangesetsRelease(root, eligible, selected, options) {
       if (!type) throw new Error("Target requires native exact-version path: " + name);
       requests.push({ id: "workspace-release-" + requests.length, summary: "", releases: [{ name, type }] });
     }
-    const workspace = { rootDir: scratch, packages, tool: { type: "npm" } };
+    // Changesets requires a rootPackage to construct its dependency graph.
+    // Use a synthetic root for planning/application so that the real root
+    // manifest is not edited a second time (including publishable roots).
+    const rootDir = resolve(scratch, ".changesets-graph-root");
+    mkdirSync(rootDir, { recursive: true });
+    const rootPackage = { dir: rootDir, packageJson: { name: "workspace-tools-graph-root", version: "0.0.0", private: true } };
+    if (originals.has(rootPackage.packageJson.name)) throw new Error("Reserved graph root package name");
+    writeFileSync(resolve(rootDir, "package.json"), JSON.stringify(rootPackage.packageJson) + "\n");
+    const workspace = { rootDir: scratch, rootPackage, packages, tool: { type: "npm" } };
     const plan = assembleReleasePlan(requests, workspace, config, undefined);
     const releases = plan.releases.filter((r) => r.type !== "none");
     for (const release of releases) {

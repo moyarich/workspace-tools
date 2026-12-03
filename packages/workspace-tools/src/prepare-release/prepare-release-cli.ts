@@ -69,6 +69,7 @@ async function prepareWithChangesets() {
   const plan = await planChangesetsRelease(root, eligible, selected, {
     mode: values.versionMode,
     bump: values.versionBump,
+    initialVersion: values.initialVersion,
     publishedVersions: Object.hasOwn(state, "publishedVersions") ? state.publishedVersions : discoverPublishedVersions(root, eligible),
     approvedTargets: state.approvedTargets,
     generateDependencyNotes: state.changelogs !== undefined,

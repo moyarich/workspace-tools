@@ -37,7 +37,8 @@ function notes(body) {
 
 // generatedNotes is extracted from Changesets output by the caller. Explicit
 // categories are supplied by the release request, not inferred from bump type.
-export function finalizeChangelog(original, version, generatedNotes = "", links) {
+export function finalizeChangelog(original, version, generatedNotes = "", links, date = new Date().toISOString().slice(0, 10)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) throw new Error("Invalid release date");
   if (!original.trim()) original = "# Changelog\n\n## [Unreleased]\n";
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("Expected stable version");
   if (original.includes("\r") || /^\s*```|^\s*~~~/m.test(original)) {
@@ -62,7 +63,7 @@ export function finalizeChangelog(original, version, generatedNotes = "", links)
     "### " + category + "\n\n" + [...new Set(pending.get(category))].join("\n")
   ).join("\n\n");
   if (!body) throw new Error("No release notes");
-  let output = original.slice(0, unreleased[0].start) + "## [Unreleased]\n\n## [" + version + "]\n\n" + body + "\n\n" + original.slice(unreleased[0].end);
+  let output = original.slice(0, unreleased[0].start) + "## [Unreleased]\n\n## [" + version + "] - " + date + "\n\n" + body + "\n\n" + original.slice(unreleased[0].end);
   if (links) {
     const { repository, tag, previousTag } = links;
     if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repository) || !tag) throw new Error("Invalid release link context");

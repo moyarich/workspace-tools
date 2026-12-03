@@ -238,6 +238,20 @@ try {
   assert(preparedAgain.pending.includes("@example/consumer"));
   record("published baseline reconciliation", { existingPlannedVersionPreserved: true, higherStableTargetPreserved: true, unknownStateRejected: true, firstReleaseFallback: true, arbitraryExactFallbackRequired: true, alreadyPreparedDependentsRequireReconciliation: preparedAgain.pending });
 
+
+  const { reconcileApproved } = await import("./reconcile-baseline.mjs");
+  const approvedTargets = Object.fromEntries(plan.releases.filter((r) => r.type !== "none").map((r) => [r.name, r.newVersion]));
+  const approvedWorkspace = readPackages();
+  approvedWorkspace.packages.find((p) => p.packageJson.name === "@example/compatible").packageJson.version = "0.1.1";
+  const approvedReplay = reconcileApproved(assembleReleasePlan, approvedWorkspace, requests, publishedVersions, config, approvedTargets);
+  assert.deepEqual(Object.fromEntries(approvedReplay.plan.releases.filter((r) => r.type !== "none").map((r) => [r.name, r.newVersion])), approvedTargets);
+  assert.deepEqual(approvedReplay.pending, ["@example/compatible"]);
+  assert.throws(() => reconcileApproved(assembleReleasePlan, approvedWorkspace, requests, publishedVersions, config, { ...approvedTargets, "@example/core": "0.1.1" }), /downgrade/);
+  const approvedBefore = snapshot();
+  await applyReleasePlan(approvedReplay.plan, readPackages(), config);
+  assert.deepEqual(snapshot(), approvedBefore);
+  record("approved dependent reconciliation", { approvedTargets, unrelatedPendingExcluded: approvedReplay.pending, replayIdentical: true });
+
   console.log(JSON.stringify(results, null, 2));
 } finally {
   rmSync(root, { recursive: true, force: true });

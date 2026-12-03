@@ -146,8 +146,8 @@ try {
   const { finalizeChangelog } = await import("./keep-a-changelog.mjs");
   const nativeEntry = generated.slice(generated.indexOf("### Minor Changes"), generated.indexOf("## [Unreleased]"));
   const reviewedNotes = "### Added\n\n" + nativeEntry.split("\n").filter((line) => line.startsWith("- ")).join("\n");
-  const finalized = finalizeChangelog(curated, "0.2.0", reviewedNotes);
-  const expected = "# Changelog\n\n## [Unreleased]\n\n## [0.2.0]\n\n### Added\n\n- Reviewed feature.\n\n### Fixed\n\n- Curated pending note.\n\n## [0.1.0] - 2026-01-01\n\n- Historical notes.\n";
+  const finalized = finalizeChangelog(curated, "0.2.0", reviewedNotes, undefined, "2026-01-02");
+  const expected = "# Changelog\n\n## [Unreleased]\n\n## [0.2.0] - 2026-01-02\n\n### Added\n\n- Reviewed feature.\n\n### Fixed\n\n- Curated pending note.\n\n## [0.1.0] - 2026-01-01\n\n- Historical notes.\n";
   assert.equal(finalized, expected);
   assert.equal(finalizeChangelog(finalized, "0.2.0", reviewedNotes), finalized);
   assert.equal(finalizeChangelog(curated, "0.2.0", "### Fixed\n\n- Curated pending note.").match(/Curated pending note/g).length, 1);

@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { prepareRelease, hasChangesSinceRelease } from "./prepare-release.ts";
 import { planChangesetsRelease } from "./changesets-engine.mjs";
+import { finalizeChangelog } from "./keep-a-changelog.mjs";
 import { workspacePackages, packageInfo } from "../workspace/workspace.ts";
 import { execFileSync } from "node:child_process";
 const command = new Command("workspace-prepare-release")
@@ -33,7 +34,7 @@ const command = new Command("workspace-prepare-release")
   .option("--write", "Write manifests and package-lock.json; otherwise preview")
   .option("--manifest <path>", "Write release manifest JSON")
   .addOption(new Option("--engine <engine>", "Release preparation engine").choices(["native", "changesets"]).default("native"))
-  .option("--changesets-state <path>", "JSON containing verified publishedVersions and optional approvedTargets/excludedPending");
+  .option("--changesets-state <path>", "JSON containing verified publishedVersions and optional approvedTargets/excludedPending/changelogs");
 command.parse();
 const values = command.opts();
 const result = values.engine === "changesets" ? await prepareWithChangesets() : prepareRelease(
@@ -70,18 +71,41 @@ async function prepareWithChangesets() {
     publishedVersions: state.publishedVersions,
     approvedTargets: state.approvedTargets,
   });
+  // Changelog preparation is explicitly enabled by the supplied state.
+  // Existing consumers keep the manifest-only behavior.
+  if (state.changelogs !== undefined) {
+    if (!state.changelogs || typeof state.changelogs !== "object" || Array.isArray(state.changelogs))
+      throw new Error("Invalid changelog state");
+    const releaseNames = new Set(plan.packages.map((p) => p.name));
+    for (const name of Object.keys(state.changelogs)) {
+      if (!releaseNames.has(name)) throw new Error("Changelog requested for package outside release plan: " + name);
+    }
+    for (const pkg of plan.packages) {
+      if (!Object.hasOwn(state.changelogs, pkg.name)) continue;
+      const entry = state.changelogs[pkg.name];
+      if (!entry || typeof entry !== "object" || (entry.notes !== undefined && typeof entry.notes !== "string"))
+        throw new Error("Invalid reviewed changelog notes: " + pkg.name);
+      const file = resolve(root, pkg.directory, "CHANGELOG.md");
+      const original = existsSync(file) ? readFileSync(file, "utf8") : "";
+      const content = finalizeChangelog(original, pkg.version, entry.notes ?? "", entry.links);
+      if (content !== original) plan.updates.push({ file, content });
+    }
+  }
   if (values.write) {
     const excluded = new Set(state.excludedPending ?? []);
     const unresolved = plan.pending.filter((name) => !excluded.has(name));
     if (unresolved.length) throw new Error("Review pending packages before writing: " + unresolved.join(", "));
     const lock = resolve(root, "package-lock.json");
-    const originals = new Map(plan.updates.map(({ file }) => [file, readFileSync(file)]));
+    const originals = new Map(plan.updates.map(({ file }) => [file, existsSync(file) ? readFileSync(file) : null]));
     const originalLock = existsSync(lock) ? readFileSync(lock) : null;
     try {
       for (const { file, content } of plan.updates) writeFileSync(file, content);
-      if (plan.updates.length) execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: root, stdio: ["ignore", "inherit", "inherit"] });
+      if (plan.updates.some(({ file }) => file.endsWith("/package.json") || file.endsWith("\\package.json"))) execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: root, stdio: ["ignore", "inherit", "inherit"] });
     } catch (error) {
-      for (const [file, content] of originals) writeFileSync(file, content);
+      for (const [file, content] of originals) {
+        if (content === null) rmSync(file, { force: true });
+        else writeFileSync(file, content);
+      }
       if (originalLock) writeFileSync(lock, originalLock);
       else rmSync(lock, { force: true });
       throw error;

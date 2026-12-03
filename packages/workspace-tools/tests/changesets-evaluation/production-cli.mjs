@@ -48,7 +48,7 @@ try {
   assert.equal(readFileSync(join(root, "packages/playground/package.json"), "utf8"), before[2]);
   assert(!existsSync(join(root, ".changeset")));
   const finalized = readFileSync(coreLog, "utf8");
-  assert(finalized.includes("## [Unreleased]\n\n## [0.2.0]"));
+  assert.match(finalized, /## \[0\.2\.0\] - \d{4}-\d{2}-\d{2}/);
   assert(finalized.includes("### Added\n\n- Reviewed feature."));
   assert(finalized.includes("### Fixed\n\n- Curated fix."));
   assert(finalized.includes("## [0.1.0]\n\n- Historical notes."));
@@ -58,6 +58,32 @@ try {
   assert.equal(replay.changedFiles.length, 0);
   assert.deepEqual(replay.packages.map((p) => [p.name, p.version]), preview.packages.map((p) => [p.name, p.version]));
   console.log("Production CLI preview, application, lockfile and approved replay passed.");
+
+  // Test Git notes and the dedicated flag against a real package-scoped history.
+  const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
+  git("init", "-q");
+  git("config", "user.email", "fixture@example.invalid");
+  git("config", "user.name", "Fixture");
+  git("add", ".");
+  git("commit", "-qm", "chore: baseline");
+  git("tag", "@fixture/core@v0.1.0");
+  git("tag", "@fixture/addon@v0.1.0");
+  writeFileSync(join(root, "packages/core/index.js"), "export const value = 1;\n");
+  git("add", "packages/core/index.js");
+  git("commit", "-qm", "feat(core): add value");
+  writeFileSync(join(root, "packages/playground/index.js"), "// unrelated\n");
+  git("add", "packages/playground/index.js");
+  git("commit", "-qm", "fix: unrelated playground");
+  writeFileSync(coreLog, originalLog);
+  rmSync(addonLog);
+  write(state, { publishedVersions: { "@fixture/core": "0.1.0", "@fixture/addon": "0.1.0" }, approvedTargets: Object.fromEntries(applied.packages.map((p) => [p.name, p.version])), changelogs: { "@fixture/addon": { notes: "### Changed\n\n- Updated core." } } });
+  assert(run("--changelog").changedFiles.includes(coreLog));
+  assert(run("--changelog-from-git").changedFiles.includes(coreLog));
+  assert.equal(readFileSync(coreLog, "utf8"), originalLog);
+  run("--changelog-from-git", "--write");
+  assert(readFileSync(coreLog, "utf8").includes("- add value"));
+  assert(!readFileSync(coreLog, "utf8").includes("unrelated playground"));
+  assert.equal(run("--changelog-from-git").changedFiles.length, 0);
 
   // Exercise real CLI discovery via an isolated npm executable fixture.
   // No network, registry token, or consumer configuration is required.

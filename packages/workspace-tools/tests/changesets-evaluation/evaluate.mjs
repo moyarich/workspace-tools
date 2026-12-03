@@ -210,6 +210,34 @@ try {
     rmSync(lockRoot, { recursive: true, force: true });
   }
 
+
+  const { reconcileBaseline } = await import("./reconcile-baseline.mjs");
+  const publishedVersions = Object.fromEntries(packages.packages.filter((p) => !p.packageJson.private).map((p) => [p.packageJson.name, p.packageJson.version]));
+  const requests = [{ name: "@example/core", type: "minor" }];
+  const reconciled = reconcileBaseline(assembleReleasePlan, packages, requests, publishedVersions, config);
+  assert.deepEqual(reconciled.plan.releases.map((r) => [r.name, r.newVersion]), plan.releases.map((r) => [r.name, r.newVersion]));
+  const ahead = structuredClone(packages);
+  ahead.packages.find((p) => p.packageJson.name === "@example/core").packageJson.version = "0.2.0";
+  const aheadBefore = structuredClone(ahead);
+  const aheadPlan = reconcileBaseline(assembleReleasePlan, ahead, requests, publishedVersions, config);
+  assert.equal(aheadPlan.plan.releases.find((r) => r.name === "@example/core").newVersion, "0.2.0");
+  assert.deepEqual(ahead, aheadBefore);
+  const higher = structuredClone(ahead);
+  higher.packages.find((p) => p.packageJson.name === "@example/core").packageJson.version = "1.0.0";
+  assert.equal(reconcileBaseline(assembleReleasePlan, higher, requests, publishedVersions, config).plan.releases.find((r) => r.name === "@example/core").newVersion, "1.0.0");
+  const arbitrary = structuredClone(ahead);
+  arbitrary.packages.find((p) => p.packageJson.name === "@example/core").packageJson.version = "0.2.5";
+  assert.throws(() => reconcileBaseline(assembleReleasePlan, arbitrary, requests, publishedVersions, config), /exact-version path/);
+  assert.throws(() => reconcileBaseline(assembleReleasePlan, packages, requests, { ...publishedVersions, "@example/core": "0.2.0" }, config), /behind published/);
+  assert.throws(() => reconcileBaseline(assembleReleasePlan, packages, requests, {}, config), /Unknown publication state/);
+  const firstRelease = reconcileBaseline(assembleReleasePlan, packages, requests, { ...publishedVersions, "@example/core": null }, config);
+  assert.deepEqual(firstRelease, { fallback: "first-release", first: [{ name: "@example/core", version: "0.1.0" }] });
+  const preparedAgain = reconcileBaseline(assembleReleasePlan, readPackages(), requests, publishedVersions, config);
+  assert.equal(preparedAgain.plan.releases.find((r) => r.name === "@example/core").newVersion, "0.2.0");
+  assert(preparedAgain.pending.includes("@example/addon"));
+  assert(preparedAgain.pending.includes("@example/consumer"));
+  record("published baseline reconciliation", { existingPlannedVersionPreserved: true, higherStableTargetPreserved: true, unknownStateRejected: true, firstReleaseFallback: true, arbitraryExactFallbackRequired: true, alreadyPreparedDependentsRequireReconciliation: preparedAgain.pending });
+
   console.log(JSON.stringify(results, null, 2));
 } finally {
   rmSync(root, { recursive: true, force: true });

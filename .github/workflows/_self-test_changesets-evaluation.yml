@@ -39,3 +39,25 @@ jobs:
         run: |
           set -euo pipefail
           node --experimental-strip-types packages/workspace-tools/tests/changesets-evaluation/evaluate.mjs "$RUNNER_TEMP/changesets-evaluation" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Resolve production dependency lockfile candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp package-lock.json "$RUNNER_TEMP/changesets-lock-before.json"
+          npm install --workspace @moyarich/workspace-tools --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact \
+            @changesets/assemble-release-plan@7.1.0 \
+            @changesets/apply-release-plan@8.2.0 \
+            @changesets/config@4.1.0
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const before = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/changesets-lock-before.json", "utf8"));
+          const after = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+          for (const key of Object.keys(before.packages)) {
+            if (!(key in after.packages)) console.log("LOCK_DELETE " + JSON.stringify(key));
+          }
+          for (const [key, value] of Object.entries(after.packages)) {
+            if (JSON.stringify(value) !== JSON.stringify(before.packages[key])) console.log("LOCK_ENTRY " + JSON.stringify([key, value]));
+          }
+          console.log("LOCK_ORDER " + JSON.stringify(Object.keys(after.packages)));
+          console.log("LOCK_META " + JSON.stringify(Object.fromEntries(Object.entries(after).filter(([key]) => key !== "packages"))));
+          NODE

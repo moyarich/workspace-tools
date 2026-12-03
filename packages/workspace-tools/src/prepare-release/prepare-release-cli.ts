@@ -35,6 +35,7 @@ const command = new Command("workspace-prepare-release")
   .option("--exact-version <version>", "Exact release version", "")
   .option("--write", "Write manifests and package-lock.json; otherwise preview")
   .option("--manifest <path>", "Write release manifest JSON")
+  .option("--report <path>", "Write separate stable Changesets preparation diagnostics JSON")
   .addOption(new Option("--engine <engine>", "Release preparation engine").choices(["native", "changesets"]).default("native"))
   .option("--changelog", "Finalize changelogs for all planned releases")
   .option("--changelog-from-git", "Include package-scoped Git commit notes (implies --changelog)")
@@ -48,6 +49,9 @@ if (values.engine === "changesets" && !supportsChangesets && values.changesetsSt
   throw new Error("Release state cannot be applied to native-only version modes");
 const outputNotes = values.changelogOutput !== "file";
 const generatedChangelogs = [];
+let report = { packages: [], pending: [], excludedPending: [] };
+if (values.report && (values.engine !== "changesets" || !supportsChangesets))
+  throw new Error("Preparation diagnostics require the stable Changesets engine");
 if ((values.changelog || values.changelogFromGit || outputNotes) && (values.engine !== "changesets" || !supportsChangesets))
   throw new Error("Changelog flags require the stable Changesets engine");
 const result = values.engine === "changesets" && supportsChangesets ? await prepareWithChangesets() : prepareRelease(
@@ -66,6 +70,7 @@ if (values.manifest)
     resolve(values.manifest),
     JSON.stringify(result, null, 2) + "\n",
   );
+if (values.report) writeFileSync(resolve(values.report), JSON.stringify(report, null, 2) + "\n");
 if (values.changelogOutput === "stdout") {
   process.stdout.write(generatedChangelogs.map(({ name, markdown }) => "# " + name + "\n\n" + markdown.trimEnd()).join("\n\n") + (generatedChangelogs.length ? "\n" : ""));
 } else if (values.changelogOutput === "json") {
@@ -94,6 +99,9 @@ async function prepareWithChangesets() {
     approvedTargets: state.approvedTargets,
     generateDependencyNotes: allChangelogs || state.changelogs !== undefined,
   });
+  const selectedNames = new Set(selected.map((p) => p.manifest.name));
+  const approved = state.approvedTargets ?? {};
+  const baselines = new Map();
   // Changelog preparation is explicitly enabled by the supplied state.
   // Existing consumers keep the manifest-only behavior.
   if (allChangelogs || state.changelogs !== undefined) {
@@ -111,7 +119,7 @@ async function prepareWithChangesets() {
         throw new Error("Invalid reviewed changelog notes: " + pkg.name);
       const file = resolve(root, pkg.directory, "CHANGELOG.md");
       const original = existsSync(file) ? readFileSync(file, "utf8") : "";
-      const gitNotes = values.changelogFromGit ? gitReleaseNotes(root, pkg, publishedVersions[pkg.name]) : "";
+      const gitNotes = values.changelogFromGit ? gitReleaseNotes(root, pkg, publishedVersions[pkg.name], (baseline) => baselines.set(pkg.name, baseline)) : "";
       const reviewed = [entry.notes, gitNotes, plan.dependencyNotes[pkg.name]].filter(Boolean).join("\n\n");
       const content = finalizeChangelog(original, pkg.version, reviewed, entry.links);
       if (outputNotes) {
@@ -141,5 +149,15 @@ async function prepareWithChangesets() {
       throw error;
     }
   }
+  report = {
+    packages: plan.packages.map((pkg) => ({
+      name: pkg.name,
+      publishedVersion: publishedVersions[pkg.name],
+      reason: selectedNames.has(pkg.name) ? "selected" : Object.hasOwn(approved, pkg.name) ? "approved target" : "dependency propagation",
+      ...(baselines.has(pkg.name) ? { gitBaseline: baselines.get(pkg.name) } : {}),
+    })),
+    pending: plan.pending,
+    excludedPending: plan.pending.filter((name) => (state.excludedPending ?? []).includes(name)),
+  };
   return { schemaVersion: 1, packages: plan.packages, changedFiles: plan.updates.map((u) => u.file), pending: plan.pending };
 }

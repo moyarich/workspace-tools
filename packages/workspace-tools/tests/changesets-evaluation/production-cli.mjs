@@ -80,6 +80,25 @@ try {
   assert.throws(() => execFileSync(process.execPath, args, { cwd: root, env: { ...env, FIXTURE_REGISTRY_FAILURE: "1" }, stdio: ["ignore", "pipe", "pipe"] }), /Unable to verify publication state/);
   console.log("Automatic registry discovery and fail-closed errors passed.");
 
+  // Explicit null is independently confirmed unpublished state, unlike a 404.
+  const firstDir = join(root, "packages", "first");
+  mkdirSync(firstDir);
+  const firstManifest = join(firstDir, "package.json");
+  write(firstManifest, { name: "@fixture/first", version: "0.0.0" });
+  write(state, { publishedVersions: { "@fixture/core": "0.1.0", "@fixture/addon": "0.1.0", "@fixture/first": null }, excludedPending: ["@fixture/core", "@fixture/addon"], changelogs: { "@fixture/first": { notes: "### Added\n\n- Initial release." } } });
+  const firstArgs = [cli, "--package", "@fixture/first", "--version-mode", "auto", "--initial-version", "0.3.2", "--engine", "changesets", "--changesets-state", state];
+  const firstRun = (...extra) => JSON.parse(execFileSync(process.execPath, [...firstArgs, ...extra], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, npm_config_offline: "true" } }));
+  const firstPreview = firstRun();
+  assert.equal(firstPreview.packages.find((p) => p.name === "@fixture/first").version, "0.3.2");
+  assert.equal(JSON.parse(readFileSync(firstManifest, "utf8")).version, "0.0.0");
+  assert(!existsSync(join(firstDir, "CHANGELOG.md")));
+  firstRun("--write");
+  assert.equal(JSON.parse(readFileSync(firstManifest, "utf8")).version, "0.3.2");
+  assert(readFileSync(join(firstDir, "CHANGELOG.md"), "utf8").includes("## [0.3.2]"));
+  assert.equal(firstRun().changedFiles.length, 0);
+  console.log("Explicit first release, custom initial version, and replay passed.");
+
+
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

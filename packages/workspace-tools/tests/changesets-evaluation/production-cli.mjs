@@ -36,6 +36,32 @@ try {
   assert(!existsSync(addonLog));
   assert(preview.changedFiles.includes(coreLog));
   assert(preview.changedFiles.includes(addonLog));
+  // Fileless output must never schedule changelog writes, even with --write.
+  const jsonNotes = run("--changelog-output", "json");
+  assert(!jsonNotes.changedFiles.includes(coreLog));
+  assert(!jsonNotes.changedFiles.includes(addonLog));
+  const coreNotes = jsonNotes.changelogs.find((entry) => entry.name === "@fixture/core");
+  assert.equal(coreNotes.version, "0.2.0");
+  assert.match(coreNotes.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(coreNotes.changelog.added, ["Reviewed feature."]);
+  assert.deepEqual(coreNotes.changelog.fixed, ["Curated fix."]);
+  assert(!coreNotes.markdown.includes("Historical notes."));
+  const markdownManifest = join(root, "markdown-manifest.json");
+  const markdown = execFileSync(process.execPath, [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--engine", "changesets", "--changesets-state", state, "--changelog-output", "stdout", "--manifest", markdownManifest], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  assert(markdown.startsWith("# @fixture/addon\n\n"));
+  assert(markdown.includes("# @fixture/core\n\n"));
+  assert(markdown.includes("- Reviewed feature."));
+  assert(!markdown.includes("Historical notes."));
+  assert(!Object.hasOwn(JSON.parse(readFileSync(markdownManifest, "utf8")), "changelogs"));
+  const appliedNotes = run("--changelog-output", "json", "--write");
+  assert.equal(appliedNotes.changelogs.length, 2);
+  assert.equal(readFileSync(coreLog, "utf8"), originalLog);
+  assert(!existsSync(addonLog));
+  assert.equal(JSON.parse(readFileSync(join(root, "packages/addon/package.json"), "utf8")).version, "0.1.1");
+  // Restore the fixture so the following legacy file-mode tests use the original baseline.
+  Object.keys(manifests).forEach((name, i) => writeFileSync(join(root, "packages", name, "package.json"), before[i]));
+  rmSync(join(root, "package-lock.json"));
+
   // Persist the machine-readable manifest separately from npm's output.
   const output = join(root, "release.json");
   execFileSync(process.execPath, [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--engine", "changesets", "--changesets-state", state, "--write", "--manifest", output], { cwd: root, stdio: "pipe", env: { ...process.env, npm_config_offline: "true" } });

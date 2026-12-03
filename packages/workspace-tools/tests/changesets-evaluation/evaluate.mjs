@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { prepareRelease } from "../../src/prepare-release/prepare-release.ts";
+
+const installation = process.argv[2];
+assert(installation, "Pass the isolated Changesets installation directory");
+const require = createRequire(join(installation, "package.json"));
+const load = (name) => import(pathToFileURL(require.resolve(name)).href);
+const { assembleReleasePlan } = await load("@changesets/assemble-release-plan");
+const { applyReleasePlan } = await load("@changesets/apply-release-plan");
+const { defaultConfig } = await load("@changesets/config");
+
+const config = {
+  ...defaultConfig,
+  changelog: false,
+  commit: false,
+  format: false,
+  privatePackages: { version: false, tag: false },
+  ___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH: {
+    ...defaultConfig.___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH,
+    updateInternalDependents: "out-of-range",
+    onlyUpdatePeerDependentsWhenOutOfRange: true,
+  },
+};
+const results = [];
+const record = (name, details) => {
+  results.push({ name, ...details });
+  console.log(name, JSON.stringify(details));
+};
+const root = mkdtempSync(join(tmpdir(), "workspace-changesets-evaluation-"));
+try {
+  const rootPackage = { name: "fixture", private: true, workspaces: ["packages/*"] };
+  const definitions = {
+    core: { name: "@example/core", version: "0.1.0" },
+    addon: { name: "@example/addon", version: "0.1.0", dependencies: { "@example/core": "^0.1.0" } },
+    consumer: { name: "@example/consumer", version: "0.1.0", dependencies: { "@example/addon": "0.1.0" } },
+    compatible: { name: "@example/compatible", version: "0.1.0", dependencies: { "@example/core": ">=0.1.0 <1.0.0" } },
+    dev: { name: "@example/dev", version: "0.1.0", devDependencies: { "@example/core": "^0.1.0" } },
+    playground: { name: "@example/playground", private: true, version: "0.0.0", dependencies: { "@example/core": "*" } },
+  };
+  const write = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + "\n");
+  write(join(root, "package.json"), rootPackage);
+  for (const [name, manifest] of Object.entries(definitions)) {
+    const dir = join(root, "packages", name);
+    mkdirSync(dir, { recursive: true });
+    write(join(dir, "package.json"), manifest);
+    writeFileSync(join(dir, "CHANGELOG.md"), "# Changelog\n\n## [0.1.0] - 2026-01-01\n\n- Historical notes.\n");
+  }
+  const readPackages = () => ({
+    rootDir: root,
+    rootPackage: { dir: root, packageJson: JSON.parse(readFileSync(join(root, "package.json"), "utf8")) },
+    tool: { type: "npm" },
+    packages: Object.keys(definitions).map((name) => {
+      const dir = join(root, "packages", name);
+      return { dir, packageJson: JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) };
+    }),
+  });
+  const snapshot = () => Object.fromEntries(Object.keys(definitions).flatMap((name) =>
+    ["package.json", "CHANGELOG.md"].map((file) => {
+      const path = join(root, "packages", name, file);
+      return [path, readFileSync(path, "utf8")];
+    })
+  ));
+  const changesets = [{ id: "evaluation-core", summary: "Reviewed feature.", releases: [{ name: "@example/core", type: "minor" }] }];
+  const before = snapshot();
+  const packages = readPackages();
+  const plan = assembleReleasePlan(changesets, packages, config, undefined);
+  assert.deepEqual(snapshot(), before, "Planning must not write files");
+  const versions = Object.fromEntries(plan.releases.map((release) => [release.name, release.newVersion]));
+  assert.equal(versions["@example/core"], "0.2.0");
+  assert.equal(versions["@example/addon"], "0.1.1");
+  assert.equal(versions["@example/consumer"], "0.1.1");
+  assert.equal(versions["@example/compatible"], undefined);
+  assert.equal(versions["@example/dev"], "0.1.0");
+  const current = prepareRelease(root, "@example/core", { mode: "bump", bump: "minor" }, false);
+  assert.deepEqual(snapshot(), before);
+  record("planning and propagation", { changesets: versions, workspaceTools: Object.fromEntries(current.packages.map((p) => [p.name, p.version])) });
+
+  const touched = await applyReleasePlan(plan, packages, config);
+  const after = snapshot();
+  assert.equal(JSON.parse(after[join(root, "packages/core/package.json")]).version, "0.2.0");
+  assert.equal(JSON.parse(after[join(root, "packages/addon/package.json")]).dependencies["@example/core"], "^0.2.0");
+  assert.equal(JSON.parse(after[join(root, "packages/consumer/package.json")]).dependencies["@example/addon"], "0.1.1");
+  for (const path of Object.keys(before).filter((path) => path.endsWith("CHANGELOG.md"))) assert.equal(after[path], before[path]);
+  assert.equal(after[join(root, "packages/playground/package.json")], before[join(root, "packages/playground/package.json")]);
+  assert(!existsSync(join(root, ".changeset")), "No Changesets directory should be required");
+  record("application without configuration files", { touched: touched.map((path) => path.replace(root, "")), changelogsPreserved: true });
+
+  const repeated = assembleReleasePlan(changesets, readPackages(), config, undefined);
+  assert.equal(repeated.releases.find((r) => r.name === "@example/core").newVersion, "0.3.0");
+  const normalized = readPackages();
+  normalized.packages = normalized.packages.map((pkg) => ({
+    ...pkg,
+    packageJson: { ...pkg.packageJson, version: definitions[pkg.dir.split("/").at(-1)].version },
+  }));
+  const baseline = assembleReleasePlan(changesets, normalized, config, undefined);
+  assert.equal(baseline.releases.find((r) => r.name === "@example/core").newVersion, "0.2.0");
+  record("already-bumped manifests", { directRepeat: "0.3.0", publishedBaseline: "0.2.0", requiresPolicy: true });
+  assert(!existsSync(join(root, ".changeset")));
+  console.log(JSON.stringify(results, null, 2));
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}

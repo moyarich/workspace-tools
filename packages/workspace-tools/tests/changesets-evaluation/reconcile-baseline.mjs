@@ -53,3 +53,23 @@ export function reconcileBaseline(assemble, workspace, requests, publishedVersio
   const pending = normalized.packages.filter((p) => !p.packageJson.private && publishedVersions[p.packageJson.name] && semver.gt(originals.get(p.packageJson.name), p.packageJson.version) && !planned.has(p.packageJson.name)).map((p) => p.packageJson.name);
   return { plan, pending };
 }
+
+// A previously approved release manifest is an explicit selection, not a guess
+// based on current dependency ranges. Require verified targets and rerun planning.
+export function reconcileApproved(assemble, workspace, requests, publishedVersions, config, approvedTargets) {
+  const explicit = new Map(requests.map((r) => [r.name, r.type]));
+  for (const [name, target] of Object.entries(approvedTargets)) {
+    const pkg = workspace.packages.find((p) => p.packageJson.name === name);
+    if (!pkg || pkg.packageJson.private || !semver.valid(target) || !publishedVersions[name]) throw new Error("Invalid approved target: " + name);
+    if (semver.gt(pkg.packageJson.version, target)) throw new Error("Approved target would downgrade manifest: " + name);
+    const bump = ["patch", "minor", "major"].find((type) => semver.inc(publishedVersions[name], type) === target);
+    if (!bump) throw new Error("Approved target requires exact-version path: " + name);
+    if (!explicit.has(name)) explicit.set(name, bump);
+  }
+  const result = reconcileBaseline(assemble, workspace, [...explicit].map(([name, type]) => ({ name, type })), publishedVersions, config);
+  if (!result.plan) return result;
+  for (const [name, target] of Object.entries(approvedTargets)) {
+    if (result.plan.releases.find((r) => r.name === name)?.newVersion !== target) throw new Error("Approved target conflicts with release plan: " + name);
+  }
+  return result;
+}

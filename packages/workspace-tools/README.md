@@ -20,6 +20,7 @@ npm install --save-dev @moyarich/workspace-tools
 | `workspace-dependency-check` | Check dependency versions and workspace consistency |
 | `workspace-package-lock`     | Inspect or update a root npm lockfile               |
 | `workspace-release`          | Resolve and prepare package releases                |
+| `workspace-prepare-release`  | Prepare workspace versions and dependency ranges    |
 | `workspace-release-identity` | Determine canonical release identities and versions |
 | `sim-version-resolver`       | Preview semantic version changes                    |
 | `workspace-publish`          | Validate and publish package artifacts              |
@@ -35,6 +36,20 @@ npm exec -- issue-dependency-tree --help
 ```
 
 Publishing to public npm is the default; GitHub Packages and custom HTTPS registries are supported with explicit configuration.
+
+## Prepare workspace releases
+
+Preview release preparation without publishing or tagging:
+
+```sh
+npm exec -- workspace-prepare-release --package all --version-mode auto --engine changesets
+```
+
+Add `--write` to update manifests and synchronize the root npm lockfile. Use `--manifest <path>` to save the release selection. Changesets is used internally; there is no Changesets CLI or `.changeset` directory to maintain.
+
+The opt-in engine reads stable published versions from npm, respecting configured registries. For an explicitly verified first release, supply `--changesets-state <path>` with `publishedVersions` mapping package names to stable versions or `null` (confirmed unpublished). Registry errors stop preparation rather than being interpreted as first releases. The state may also include `approvedTargets` for previously approved versions and `excludedPending` for unrelated pending packages. An optional `changelogs` mapping accepts reviewed Keep a Changelog notes and comparison-link context.
+
+Exact, package-json and prerelease modes retain the native resolver. The native engine remains the default.
 
 ## Further information
 

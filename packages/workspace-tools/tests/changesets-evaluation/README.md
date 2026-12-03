@@ -24,3 +24,11 @@ Repeating the same minor request against the updated core manifest yields 0.3.0.
 Retain package selection, published-release lookup, exact and prerelease policies, release identity, lockfile synchronization and publishing in Workspace Tools. Evaluate replacing the stable bump propagation and manifest application in `prepare-release.ts` first. Keep curated changelog handling separate until native formatting and historical preservation are verified.
 
 Run the evaluation through the dedicated Changesets self-test workflow. No production dependency or CLI behavior changes are introduced by this evaluation.
+
+## Extended evaluation results
+
+The extended fixture verified patch, minor and major planning, byte-identical replay of an identical validated plan, and retention of the existing exact and preminor resolvers. This is plan replay, not proof that recomputing a plan from arbitrary current manifests is idempotent.
+
+A custom formatter successfully emitted reviewed release notes without the Changesets CLI. Native application preserved historical notes but inserted an unbracketed version heading and a Minor Changes heading above the existing Unreleased section. It did not consume the curated pending note. Therefore disable Changesets changelog generation in the initial production adapter and retain Workspace Tools changelog ownership. Keep a Changelog conversion needs its own tested implementation.
+
+The first production migration should be limited to stable bump planning and manifest edits in workspace-prepare-release, with existing mode resolution retained for exact and prerelease requests. Published-baseline reconciliation must be tested separately, including ahead-of-tag versions, first releases, and mixed dependency graphs. Lockfile generation remains an npm operation and has not been exercised by this fixture.

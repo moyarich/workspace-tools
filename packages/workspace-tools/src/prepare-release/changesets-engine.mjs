@@ -19,7 +19,6 @@ const config = {
   },
 };
 const bumpTypes = ["patch", "minor", "major"];
-const fields = ["dependencies", "optionalDependencies", "peerDependencies", "devDependencies"];
 
 // The caller supplies verified publication state. No release is inferred from
 // a Git tag alone. This opt-in adapter handles stable, previously published
@@ -77,7 +76,7 @@ export async function planChangesetsRelease(root, eligible, selected, options) {
     writeFileSync(resolve(rootDir, "package.json"), JSON.stringify(rootPackage.packageJson) + "\n");
     const workspace = { rootDir: scratch, rootPackage, packages, tool: { type: "npm" } };
     const plan = assembleReleasePlan(requests, workspace, config, undefined);
-    const releases = plan.releases.filter((r) => r.type !== "none");
+    const releases = plan.releases.filter((r) => r.type !== "none").sort((a, b) => a.name.localeCompare(b.name));
     for (const release of releases) {
       const actual = originals.get(release.name);
       if (!actual || semver.lt(release.newVersion, actual.manifest.version))
@@ -104,8 +103,8 @@ export async function planChangesetsRelease(root, eligible, selected, options) {
       const original = readFileSync(pkg.file, "utf8");
       if (content !== original) updates.push({ file: pkg.file, content });
     }
-    // Fail closed when an ahead-of-published dependent was not selected.
-    // Unrelated pending packages are not automatically included.
+    // Report ahead-of-published packages not selected for release. The CLI
+    // requires explicit reconciliation before writing; preview stays read-only.
     const planned = new Set(releases.map((r) => r.name));
     const pending = eligible.filter((p) => !planned.has(p.manifest.name) && semver.gt(p.manifest.version, published[p.manifest.name])).map((p) => p.manifest.name);
     return {

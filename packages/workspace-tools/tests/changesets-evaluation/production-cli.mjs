@@ -105,6 +105,16 @@ try {
   write(state, { publishedVersions: { "@fixture/core": "0.1.0", "@fixture/addon": "0.1.0" }, approvedTargets: Object.fromEntries(applied.packages.map((p) => [p.name, p.version])), changelogs: { "@fixture/addon": { notes: "### Changed\n\n- Updated core." } } });
   assert(run("--changelog").changedFiles.includes(coreLog));
   assert(run("--changelog-from-git").changedFiles.includes(coreLog));
+  const diagnostics = join(root, "diagnostics.json");
+  const withReport = run("--changelog-from-git", "--report", diagnostics);
+  const report = JSON.parse(readFileSync(diagnostics, "utf8"));
+  assert(!Object.hasOwn(withReport, "report"));
+  assert.equal(report.packages.find(p => p.name === "@fixture/core").publishedVersion, "0.1.0");
+  assert.equal(report.packages.find(p => p.name === "@fixture/core").reason, "selected");
+  assert.deepEqual(report.packages.find(p => p.name === "@fixture/core").gitBaseline.tags, ["@fixture/core@v0.1.0"]);
+  assert.equal(report.packages.find(p => p.name === "@fixture/addon").reason, "approved target");
+  assert.deepEqual(report.pending, []);
+  assert.deepEqual(report.excludedPending, []);
   assert.equal(readFileSync(coreLog, "utf8"), originalLog);
   run("--changelog-from-git", "--write");
   assert(readFileSync(coreLog, "utf8").includes("- add value"));

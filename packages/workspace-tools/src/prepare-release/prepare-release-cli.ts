@@ -104,7 +104,7 @@ async function prepareWithChangesets() {
     const originalLock = existsSync(lock) ? readFileSync(lock) : null;
     try {
       for (const { file, content } of plan.updates) writeFileSync(file, content);
-      if (plan.updates.some(({ file }) => file.endsWith("/package.json") || file.endsWith("\\package.json"))) execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: root, stdio: ["ignore", "inherit", "inherit"] });
+      if (plan.updates.some(({ file }) => file.endsWith("/package.json") || file.endsWith("\\package.json"))) execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: root, stdio: ["ignore", "pipe", "inherit"] });
     } catch (error) {
       for (const [file, content] of originals) {
         if (content === null) rmSync(file, { force: true });

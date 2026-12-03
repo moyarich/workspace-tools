@@ -26,7 +26,7 @@ try {
   writeFileSync(coreLog, originalLog);
   const changelogs = { "@fixture/core": { notes: "### Added\n\n- Reviewed feature." }, "@fixture/addon": {} };
   write(state, { publishedVersions: { "@fixture/core": "0.1.0", "@fixture/addon": "0.1.0" }, changelogs });
-  const run = (...args) => JSON.parse(execFileSync(process.execPath, [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--engine", "changesets", "--changesets-state", state, ...args], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, npm_config_offline: "true" } }));
+  const run = (...args) => JSON.parse(execFileSync(process.execPath, [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--changesets-state", state, ...args], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, npm_config_offline: "true" } }));
   const before = Object.keys(manifests).map((name) => readFileSync(join(root, "packages", name, "package.json"), "utf8"));
   const preview = run();
   assert.deepEqual(Object.fromEntries(preview.packages.map((p) => [p.name, p.version])), { "@fixture/core": "0.2.0", "@fixture/addon": "0.1.1" });
@@ -47,7 +47,7 @@ try {
   assert.deepEqual(coreNotes.changelog.fixed, ["Curated fix."]);
   assert(!coreNotes.markdown.includes("Historical notes."));
   const markdownManifest = join(root, "markdown-manifest.json");
-  const markdown = execFileSync(process.execPath, [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--engine", "changesets", "--changesets-state", state, "--changelog-output", "stdout", "--manifest", markdownManifest], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const markdown = execFileSync(process.execPath, [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--changesets-state", state, "--changelog-output", "stdout", "--manifest", markdownManifest], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   assert(markdown.startsWith("# @fixture/addon\n\n"));
   assert(markdown.includes("# @fixture/core\n\n"));
   assert(markdown.includes("- Reviewed feature."));
@@ -64,7 +64,7 @@ try {
 
   // Persist the machine-readable manifest separately from npm's output.
   const output = join(root, "release.json");
-  execFileSync(process.execPath, [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--engine", "changesets", "--changesets-state", state, "--write", "--manifest", output], { cwd: root, stdio: "pipe", env: { ...process.env, npm_config_offline: "true" } });
+  execFileSync(process.execPath, [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--changesets-state", state, "--write", "--manifest", output], { cwd: root, stdio: "pipe", env: { ...process.env, npm_config_offline: "true" } });
   const applied = JSON.parse(readFileSync(output, "utf8"));
   assert.deepEqual(applied.packages, preview.packages);
   const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
@@ -134,7 +134,7 @@ try {
     'else if (args[1] === "@fixture/addon") console.log(JSON.stringify("0.1.0"));',
     'else process.exit(98);',
   ].join("\n") + "\n", { mode: 0o755 });
-  const args = [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor", "--engine", "changesets"];
+  const args = [cli, "--package", "@fixture/core", "--version-mode", "bump", "--version-bump", "minor"];
   const env = { ...process.env, PATH: mockBin + ":" + process.env.PATH };
   const discovered = JSON.parse(execFileSync(process.execPath, args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
   assert.equal(discovered.packages.find((p) => p.name === "@fixture/core").version, "0.2.0");
@@ -148,7 +148,7 @@ try {
   const firstManifest = join(firstDir, "package.json");
   write(firstManifest, { name: "@fixture/first", version: "0.0.0" });
   write(state, { publishedVersions: { "@fixture/core": "0.1.0", "@fixture/addon": "0.1.0", "@fixture/first": null }, excludedPending: ["@fixture/core", "@fixture/addon"], changelogs: { "@fixture/first": { notes: "### Added\n\n- Initial release." } } });
-  const firstArgs = [cli, "--package", "@fixture/first", "--version-mode", "auto", "--initial-version", "0.3.2", "--engine", "changesets", "--changesets-state", state];
+  const firstArgs = [cli, "--package", "@fixture/first", "--version-mode", "auto", "--initial-version", "0.3.2", "--changesets-state", state];
   const firstRun = (...extra) => JSON.parse(execFileSync(process.execPath, [...firstArgs, ...extra], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, npm_config_offline: "true" } }));
   const firstPreview = firstRun();
   assert.equal(firstPreview.packages.find((p) => p.name === "@fixture/first").version, "0.3.2");
@@ -170,9 +170,9 @@ try {
     ["--version-mode", "bump", "--version-bump", "preminor"],
     ["--version-mode", "bump", "--version-bump", "prerelease"],
   ]) {
-    assert.deepEqual(nativeRun(...mode, "--engine", "changesets"), nativeRun(...mode, "--engine", "native"));
+    assert.deepEqual(nativeRun(...mode), nativeRun(...mode, "--engine", "native"));
   }
-  assert.throws(() => nativeRun("--version-mode", "exact", "--exact-version", "5.2.3", "--engine", "changesets", "--changesets-state", state), /Release state cannot be applied/);
+  assert.throws(() => nativeRun("--version-mode", "exact", "--exact-version", "5.2.3", "--changesets-state", state), /Release state cannot be applied/);
   console.log("Native-only version modes retain identical release manifests.");
 
 

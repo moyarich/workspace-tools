@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
 
 // Resolve the published baseline rather than a newer prepared tag.
-export function gitReleaseNotes(root, pkg, publishedVersion) {
+export function gitReleaseNotes(root, pkg, publishedVersion, reportBaseline = () => {}) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   if (git("rev-parse", "--is-shallow-repository") === "true")
     throw new Error("Git changelog requires full history; fetch tags and unshallow the checkout");
   let range = "HEAD";
+  let baseline = { tags: [], commit: null, range };
   if (publishedVersion !== null) {
     const prefixes = [...new Set([pkg.name, pkg.directory === "." ? pkg.name : pkg.directory])];
     const tags = new Set(git("tag", "--list").split("\n"));
@@ -15,7 +16,9 @@ export function gitReleaseNotes(root, pkg, publishedVersion) {
     if (commits.length !== 1) throw new Error("Conflicting published release tags for " + pkg.name);
     git("merge-base", "--is-ancestor", commits[0], "HEAD");
     range = commits[0] + "..HEAD";
+    baseline = { tags: matching, commit: commits[0], range };
   }
+  reportBaseline(baseline);
   const dir = pkg.directory === "." ? "" : pkg.directory + "/";
   const subjects = git("log", "--no-merges", "--format=%s", range, "--", pkg.directory,
     ":(exclude)" + dir + "CHANGELOG.md", ":(exclude)" + dir + "package-lock.json");

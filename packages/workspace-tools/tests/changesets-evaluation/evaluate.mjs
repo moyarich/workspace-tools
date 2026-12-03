@@ -176,6 +176,40 @@ try {
   assert(initial.includes("[0.1.0]: https://github.com/example/workspace/releases/tag/%40example%2Fcore%400.1.0"));
   record("extended changelog adapter", { nativeDependencyNotes: dependencyNotes, multilinePreserved: true, comparisonLinksUpdated: true, firstRelease: true });
 
+
+  // npm remains responsible for lockfile synchronization. Use a fixture with
+  // only local workspace dependencies and prohibit external registry access.
+  const lockRoot = mkdtempSync(join(tmpdir(), "workspace-changesets-lock-"));
+  try {
+    write(join(lockRoot, "package.json"), { name: "lock-fixture", version: "0.0.0", private: true, workspaces: ["packages/*"] });
+    const lockPackages = ["core", "addon"].map((name) => {
+      const dir = join(lockRoot, "packages", name);
+      mkdirSync(dir, { recursive: true });
+      const packageJson = { name: "@example/" + name, version: "0.1.0", ...(name === "addon" ? { dependencies: { "@example/core": "^0.1.0" } } : {}) };
+      write(join(dir, "package.json"), packageJson);
+      return { dir, packageJson };
+    });
+    const syncLock = () => execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--offline"], { cwd: lockRoot, stdio: "pipe" });
+    syncLock();
+    const lockPath = join(lockRoot, "package-lock.json");
+    const initialLock = readFileSync(lockPath, "utf8");
+    const lockWorkspace = { rootDir: lockRoot, rootPackage: { dir: lockRoot, packageJson: JSON.parse(readFileSync(join(lockRoot, "package.json"), "utf8")) }, tool: { type: "npm" }, packages: lockPackages };
+    const lockPlan = assembleReleasePlan(changesets, lockWorkspace, config, undefined);
+    await applyReleasePlan(lockPlan, lockWorkspace, config);
+    assert.equal(readFileSync(lockPath, "utf8"), initialLock, "Changesets does not synchronize npm lockfiles");
+    syncLock();
+    const synchronized = readFileSync(lockPath, "utf8");
+    const lock = JSON.parse(synchronized);
+    assert.equal(lock.packages["packages/core"].version, "0.2.0");
+    assert.equal(lock.packages["packages/addon"].version, "0.1.1");
+    assert.equal(lock.packages["packages/addon"].dependencies["@example/core"], "^0.2.0");
+    syncLock();
+    assert.equal(readFileSync(lockPath, "utf8"), synchronized);
+    record("npm lockfile integration", { changesetsLeavesLockfileUnchanged: true, npmSynchronizesVersionsAndRanges: true, repeatedSyncIdentical: true });
+  } finally {
+    rmSync(lockRoot, { recursive: true, force: true });
+  }
+
   console.log(JSON.stringify(results, null, 2));
 } finally {
   rmSync(root, { recursive: true, force: true });

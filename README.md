@@ -59,7 +59,7 @@ npm exec -- <command> [arguments] [options]
 | `workspace-dependency-check` | Check dependency versions across a workspace          | `npm exec -- workspace-dependency-check --all`                                    |
 | `workspace-package-lock`     | Review or regenerate the root `package-lock.json`     | `npm exec -- workspace-package-lock --dry-run`                                    |
 | `workspace-release`          | Decide which version to release                       | `npm exec -- workspace-release --package . --mode bump --version patch --dry-run` |
-| `workspace-prepare-release`  | Plan workspace releases and optional changelogs | `npm exec -- workspace-prepare-release --package all --engine changesets` |
+| `workspace-prepare-release`  | Plan workspace releases and optional changelogs       | `npm exec -- workspace-prepare-release --package all --engine changesets`         |
 | `workspace-release-identity` | Resolve the canonical Git tag and GitHub Release name | `npm exec -- workspace-release-identity --package . --pretty-json`                |
 | `workspace-publish`          | Validate and publish a package                        | `npm exec -- workspace-publish --package . --dry-run`                             |
 | `issue-dependency-tree`      | See which GitHub issues block other issues            | `npm exec -- issue-dependency-tree`                                               |
@@ -138,12 +138,12 @@ Example output:
 
 Four commands handle release work, each with one responsibility:
 
-| Command                      | Answers                                                 |
-| ---------------------------- | ------------------------------------------------------- |
-| `workspace-release`          | What version are we releasing?                          |
+| Command                      | Answers                                                             |
+| ---------------------------- | ------------------------------------------------------------------- |
+| `workspace-release`          | What version are we releasing?                                      |
 | `workspace-prepare-release`  | What workspace versions, dependencies and notes should be prepared? |
-| `workspace-release-identity` | What should this release be called?                     |
-| `workspace-publish`          | Is the package ready, and where should it be published? |
+| `workspace-release-identity` | What should this release be called?                                 |
+| `workspace-publish`          | Is the package ready, and where should it be published?             |
 
 A typical flow:
 

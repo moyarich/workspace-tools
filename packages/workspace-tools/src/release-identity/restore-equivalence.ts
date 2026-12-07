@@ -277,11 +277,7 @@ export function verifyRestoreArtifactEquivalence(
     mkdirSync(publishedPack, { recursive: true });
 
     const identity = packageSelectorPath(candidateRoot, selector);
-    let candidateTarball = packPackage(
-      candidateRoot,
-      selector,
-      candidatePack,
-    );
+    let candidateTarball = packPackage(candidateRoot, selector, candidatePack);
     const publishedTarball = downloadPublishedPackage(
       identity.name,
       identity.version,
@@ -312,18 +308,48 @@ export function verifyRestoreArtifactEquivalence(
     const pkg = packageInfo(candidateRoot, selector);
     const scripts = JSON.parse(readFileSync(pkg.file, "utf8")).scripts ?? {};
     if (differences.length && (scripts.prepack || scripts.prepare)) {
-      if (!existsSync(join(candidateRoot, "package-lock.json")) &&
-          !existsSync(join(candidateRoot, "npm-shrinkwrap.json"))) {
-        throw new Error("Historical rebuild requires a committed npm lockfile.");
+      if (
+        !existsSync(join(candidateRoot, "package-lock.json")) &&
+        !existsSync(join(candidateRoot, "npm-shrinkwrap.json"))
+      ) {
+        throw new Error(
+          "Historical rebuild requires a committed npm lockfile.",
+        );
       }
       const npmrc = join(temporaryRoot, "build.npmrc");
-      writeFileSync(npmrc, [ "registry=https://registry.npmjs.org", ...(process.env.GH_TOKEN ? ["//npm.pkg.github.com/:_authToken=${GH_TOKEN}"] : []), "" ].join("\n"), { mode: 0o600 });
-      const env = { ...process.env, NPM_CONFIG_USERCONFIG: npmrc, npm_config_userconfig: npmrc };
-      run("npm", ["ci", "--include=dev", "--no-audit", "--no-fund"], { cwd: candidateRoot, env, capture: false });
+      writeFileSync(
+        npmrc,
+        [
+          "registry=https://registry.npmjs.org",
+          ...(process.env.GH_TOKEN
+            ? ["//npm.pkg.github.com/:_authToken=${GH_TOKEN}"]
+            : []),
+          "",
+        ].join("\n"),
+        { mode: 0o600 },
+      );
+      const env = {
+        ...process.env,
+        NPM_CONFIG_USERCONFIG: npmrc,
+        npm_config_userconfig: npmrc,
+      };
+      run("npm", ["ci", "--include=dev", "--no-audit", "--no-fund"], {
+        cwd: candidateRoot,
+        env,
+        capture: false,
+      });
       // npm pack itself runs prepack/prepare/postpack as in the original publication.
-      candidateTarball = packPackage(candidateRoot, selector, candidatePack, true, env);
+      candidateTarball = packPackage(
+        candidateRoot,
+        selector,
+        candidatePack,
+        true,
+        env,
+      );
       rmSync(candidateExtract, { recursive: true, force: true });
-      candidateTree = packageTreeDigest(extractPackage(candidateTarball, candidateExtract));
+      candidateTree = packageTreeDigest(
+        extractPackage(candidateTarball, candidateExtract),
+      );
       differences = diffPackageTrees(publishedTree.files, candidateTree.files);
     }
 

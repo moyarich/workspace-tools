@@ -11,21 +11,49 @@ type AstNode = {
 };
 
 const functionTypes = new Set([
-  "FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression",
-  "ObjectMethod", "ClassMethod", "ClassPrivateMethod", "TSDeclareFunction",
-  "TSDeclareMethod", "TSMethodSignature", "TSCallSignatureDeclaration",
-  "TSConstructSignatureDeclaration", "TSFunctionType", "TSConstructorType",
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunctionExpression",
+  "ObjectMethod",
+  "ClassMethod",
+  "ClassPrivateMethod",
+  "TSDeclareFunction",
+  "TSDeclareMethod",
+  "TSMethodSignature",
+  "TSCallSignatureDeclaration",
+  "TSConstructSignatureDeclaration",
+  "TSFunctionType",
+  "TSConstructorType",
 ]);
 
 const wrappers = new Set([
-  "VariableDeclarator", "VariableDeclaration", "ObjectProperty", "ClassProperty",
-  "ClassPrivateProperty", "TSPropertySignature", "TSTypeAliasDeclaration",
-  "ExportNamedDeclaration", "ExportDefaultDeclaration", "ReturnStatement",
-  "TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression", "TSTypeAnnotation",
+  "VariableDeclarator",
+  "VariableDeclaration",
+  "ObjectProperty",
+  "ClassProperty",
+  "ClassPrivateProperty",
+  "TSPropertySignature",
+  "TSTypeAliasDeclaration",
+  "ExportNamedDeclaration",
+  "ExportDefaultDeclaration",
+  "ReturnStatement",
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "TSNonNullExpression",
+  "TSTypeAnnotation",
 ]);
 
 const extensions = new Set([".ts", ".tsx", ".mts", ".cts"]);
-const excluded = new Set(["node_modules", "dist", "build", "coverage", "fixtures", "tests", "__tests__", ".git"]);
+const excluded = new Set([
+  "node_modules",
+  "dist",
+  "build",
+  "coverage",
+  "fixtures",
+  "tests",
+  "__tests__",
+  ".git",
+]);
 
 export interface MissingJsDoc {
   file: string;
@@ -43,8 +71,11 @@ export interface JsDocReport {
 
 /** Identify parser nodes while excluding scalar metadata and location objects. */
 function isNode(value: unknown): value is AstNode {
-  return !!value && typeof value === "object" &&
-    typeof (value as AstNode).type === "string";
+  return (
+    !!value &&
+    typeof value === "object" &&
+    typeof (value as AstNode).type === "string"
+  );
 }
 
 /** Find an authored name or a stable kind for an anonymous callback. */
@@ -67,7 +98,8 @@ export function auditSource(source: string, file: string): JsDocReport {
   });
   const comments = (ast.comments ?? []).filter(
     /** Accept JSDoc block comments, not ordinary block or line comments. */
-    (comment) => comment.type === "CommentBlock" && comment.value.startsWith("*"),
+    (comment) =>
+      comment.type === "CommentBlock" && comment.value.startsWith("*"),
   );
   const report: JsDocReport = { total: 0, documented: 0, missing: [] };
 
@@ -82,8 +114,12 @@ export function auditSource(source: string, file: string): JsDocReport {
         continue;
       }
       // A comment on a call or assignment can describe its first direct callback.
-      if (parent.type === "CallExpression" || parent.type === "OptionalCallExpression") {
-        if (!Array.isArray(parent.arguments) || parent.arguments[0] !== child) break;
+      if (
+        parent.type === "CallExpression" ||
+        parent.type === "OptionalCallExpression"
+      ) {
+        if (!Array.isArray(parent.arguments) || parent.arguments[0] !== child)
+          break;
       } else if (parent.type === "AssignmentExpression") {
         if (parent.right !== child) break;
       } else if (parent.type === "ExpressionStatement") {
@@ -96,11 +132,15 @@ export function auditSource(source: string, file: string): JsDocReport {
     }
     return candidates.some(
       /** Require only whitespace between the comment and the declaration. */
-      (candidate) => candidate.start != null && comments.some(
-        /** Do not accept comments separated from the declaration by code. */
-        (comment) => comment.end != null && comment.end <= candidate.start! &&
-          !source.slice(comment.end, candidate.start!).trim(),
-      ),
+      (candidate) =>
+        candidate.start != null &&
+        comments.some(
+          /** Do not accept comments separated from the declaration by code. */
+          (comment) =>
+            comment.end != null &&
+            comment.end <= candidate.start! &&
+            !source.slice(comment.end, candidate.start!).trim(),
+        ),
     );
   }
 
@@ -121,10 +161,23 @@ export function auditSource(source: string, file: string): JsDocReport {
       }
     }
     for (const [key, value] of Object.entries(node)) {
-      if (["loc", "extra", "comments", "tokens", "errors", "leadingComments", "trailingComments", "innerComments"].includes(key)) continue;
+      if (
+        [
+          "loc",
+          "extra",
+          "comments",
+          "tokens",
+          "errors",
+          "leadingComments",
+          "trailingComments",
+          "innerComments",
+        ].includes(key)
+      )
+        continue;
       if (isNode(value)) visit(value, [...ancestors, node]);
       else if (Array.isArray(value)) {
-        for (const item of value) if (isNode(item)) visit(item, [...ancestors, node]);
+        for (const item of value)
+          if (isNode(item)) visit(item, [...ancestors, node]);
       }
     }
   }
@@ -135,14 +188,19 @@ export function auditSource(source: string, file: string): JsDocReport {
 
 /** Discover authored TypeScript sources in deterministic order without following symlinks. */
 function sourceFiles(path: string): string[] {
-  if (statSync(path).isFile()) return extensions.has(extname(path)) ? [path] : [];
+  if (statSync(path).isFile())
+    return extensions.has(extname(path)) ? [path] : [];
   const files: string[] = [];
   for (const entry of readdirSync(path, { withFileTypes: true })) {
     if (entry.isSymbolicLink() || excluded.has(entry.name)) continue;
     const filename = resolve(path, entry.name);
     if (entry.isDirectory()) files.push(...sourceFiles(filename));
-    else if (entry.isFile() && extensions.has(extname(filename)) &&
-      !/\.(?:test|spec)\.[cm]?tsx?$/.test(filename)) files.push(filename);
+    else if (
+      entry.isFile() &&
+      extensions.has(extname(filename)) &&
+      !/\.(?:test|spec)\.[cm]?tsx?$/.test(filename)
+    )
+      files.push(filename);
   }
   return files.sort();
 }
@@ -150,14 +208,17 @@ function sourceFiles(path: string): string[] {
 /** Audit a source file or directory, aggregating counts and source locations. */
 export function auditPath(path: string): JsDocReport {
   const files = sourceFiles(resolve(path));
-  if (!files.length) throw new Error("No TypeScript source files found: " + path);
+  if (!files.length)
+    throw new Error("No TypeScript source files found: " + path);
   const result: JsDocReport = { total: 0, documented: 0, missing: [] };
   for (const file of files) {
-    const report = auditSource(readFileSync(file, "utf8"), relative(process.cwd(), file));
+    const report = auditSource(
+      readFileSync(file, "utf8"),
+      relative(process.cwd(), file),
+    );
     result.total += report.total;
     result.documented += report.documented;
     result.missing.push(...report.missing);
   }
   return result;
 }
-

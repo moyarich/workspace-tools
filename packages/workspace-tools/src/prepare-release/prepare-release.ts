@@ -99,7 +99,9 @@ export function prepareRelease(
   options: ReleaseVersionOptions,
   write = false,
 ) {
-  const rootManifest = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
+  const rootManifest = JSON.parse(
+    readFileSync(resolve(root, "package.json"), "utf8"),
+  );
   const eligible = workspacePackages(root).filter(
     (p) => p.manifest.private !== true,
   );
@@ -188,7 +190,8 @@ export function prepareRelease(
           /^(file:|workspace:|link:|npm:)/.test(prior)
         )
           continue;
-        if (semver.validRange(prior) && semver.satisfies(version, prior)) continue;
+        if (semver.validRange(prior) && semver.satisfies(version, prior))
+          continue;
         const prefix = prior.startsWith("^")
           ? "^"
           : prior.startsWith("~")

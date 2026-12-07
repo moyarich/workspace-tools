@@ -70,19 +70,19 @@ Replace `@example/core` with a real workspace package.
 
 ### CLI reference
 
-| Option | Values / behavior |
-| --- | --- |
-| `--package <selector>` | Required: all, package name, directory or directory basename |
-| `--version-mode <mode>` | auto (default), bump, package-json, exact |
-| `--version-bump <bump>` | patch (default), minor, major, prepatch, preminor, premajor, prerelease |
-| `--initial-version <version>` | Initial version; default 0.1.0 |
-| `--exact-version <version>` | Target for exact mode |
-| `--changesets-state <path>` | Optional verified publication state and reviewed notes |
-| `--changelog` | Finalize changelogs for planned releases |
-| `--changelog-from-git` | Add package-scoped Git commit notes; implies --changelog |
-| `--changelog-output <mode>` | file (default), stdout, json |
-| `--manifest <path>` | Export original release-plan JSON independently of output mode |
-| `--write` | Apply scheduled updates; otherwise preview |
+| Option                        | Values / behavior                                                       |
+| ----------------------------- | ----------------------------------------------------------------------- |
+| `--package <selector>`        | Required: all, package name, directory or directory basename            |
+| `--version-mode <mode>`       | auto (default), bump, package-json, exact                               |
+| `--version-bump <bump>`       | patch (default), minor, major, prepatch, preminor, premajor, prerelease |
+| `--initial-version <version>` | Initial version; default 0.1.0                                          |
+| `--exact-version <version>`   | Target for exact mode                                                   |
+| `--changesets-state <path>`   | Optional verified publication state and reviewed notes                  |
+| `--changelog`                 | Finalize changelogs for planned releases                                |
+| `--changelog-from-git`        | Add package-scoped Git commit notes; implies --changelog                |
+| `--changelog-output <mode>`   | file (default), stdout, json                                            |
+| `--manifest <path>`           | Export original release-plan JSON independently of output mode          |
+| `--write`                     | Apply scheduled updates; otherwise preview                              |
 
 ```sh
 npm exec -- workspace-prepare-release --help
@@ -92,11 +92,11 @@ npm exec -- workspace-prepare-release --help
 
 Generation and persistence are separate. The default file mode does not enable changelog generation by itself; use a changelog flag or reviewed state entries. The stdout and json modes enable generation for all planned packages automatically.
 
-| Mode | Standard output | With --write |
-| --- | --- | --- |
-| file | Original JSON release plan | Apply manifest, dependency, lockfile and enabled changelog changes |
-| stdout | Markdown release entries, with package headings | Apply manifest, dependency and lockfile changes only |
-| json | Release plan plus structured changelogs array | Apply manifest, dependency and lockfile changes only |
+| Mode   | Standard output                                 | With --write                                                       |
+| ------ | ----------------------------------------------- | ------------------------------------------------------------------ |
+| file   | Original JSON release plan                      | Apply manifest, dependency, lockfile and enabled changelog changes |
+| stdout | Markdown release entries, with package headings | Apply manifest, dependency and lockfile changes only               |
+| json   | Release plan plus structured changelogs array   | Apply manifest, dependency and lockfile changes only               |
 
 Without `--write`, no package manifests, lockfile or changelog files are changed. An explicit `--manifest` still writes its requested output file. Changesets uses temporary files internally. Non-file modes read existing changelogs if present but never modify them. Markdown output contains only target release entries, not historical releases. JSON entries contain name, version, date, markdown and categorized notes.
 

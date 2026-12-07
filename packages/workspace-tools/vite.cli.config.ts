@@ -36,7 +36,8 @@ export default defineConfig(({ mode }) => {
       minify: false,
       sourcemap: false,
       rollupOptions: {
-        external: mode === "workspace-prepare-release" ? [/^@changesets\//] : [],
+        external:
+          mode === "workspace-prepare-release" ? [/^@changesets\//] : [],
         output: {
           entryFileNames: `${mode}.mjs`,
           banner: "#!/usr/bin/env node",

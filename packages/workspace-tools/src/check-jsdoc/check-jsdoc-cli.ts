@@ -7,18 +7,29 @@ program
   .argument("[path]", "Source file or directory", "src")
   .option("-j, --json", "Output JSON")
   .option("--no-assert", "Report missing documentation without failing")
-  .action(/** Report coverage and optionally enforce complete documentation. */ (path, options) => {
-    const report = auditPath(path);
-    const coverage = report.total ? report.documented / report.total * 100 : 100;
-    if (options.json) {
-      console.log(JSON.stringify({ ...report, coverage }, null, 2));
-    } else {
-      for (const item of report.missing) {
-        console.log(`${item.file}:${item.line}:${item.column}: missing JSDoc: ${item.name} (${item.kind})`);
+  .action(
+    /** Report coverage and optionally enforce complete documentation. */ (
+      path,
+      options,
+    ) => {
+      const report = auditPath(path);
+      const coverage = report.total
+        ? (report.documented / report.total) * 100
+        : 100;
+      if (options.json) {
+        console.log(JSON.stringify({ ...report, coverage }, null, 2));
+      } else {
+        for (const item of report.missing) {
+          console.log(
+            `${item.file}:${item.line}:${item.column}: missing JSDoc: ${item.name} (${item.kind})`,
+          );
+        }
+        console.log(
+          `JSDoc coverage: ${report.documented}/${report.total} (${coverage.toFixed(2)}%), ${report.missing.length} missing`,
+        );
       }
-      console.log(`JSDoc coverage: ${report.documented}/${report.total} (${coverage.toFixed(2)}%), ${report.missing.length} missing`);
-    }
-    if (options.assert && report.missing.length) process.exitCode = 1;
-  });
+      if (options.assert && report.missing.length) process.exitCode = 1;
+    },
+  );
 
 program.parse();

@@ -6,14 +6,14 @@ The programmatic APIs can assemble an in-memory release plan and apply it withou
 
 For a minor release of a core package at 0.1.0:
 
-| Package | Workspace Tools | Changesets |
-| --- | --- | --- |
-| Core | 0.2.0 | 0.2.0 |
-| Incompatible addon | 0.2.0 | 0.1.1 |
-| Transitive consumer | 0.2.0 | 0.1.1 |
-| Development-only dependent | 0.2.0 | 0.1.0 |
-| Compatible dependent | Unchanged | Unchanged |
-| Private playground | Unchanged | 0.0.0 |
+| Package                    | Workspace Tools | Changesets |
+| -------------------------- | --------------- | ---------- |
+| Core                       | 0.2.0           | 0.2.0      |
+| Incompatible addon         | 0.2.0           | 0.1.1      |
+| Transitive consumer        | 0.2.0           | 0.1.1      |
+| Development-only dependent | 0.2.0           | 0.1.0      |
+| Compatible dependent       | Unchanged       | Unchanged  |
+| Private playground         | Unchanged       | 0.0.0      |
 
 Changesets reports the development-only dependent and private playground in its plan even though their versions do not change. The application reports the private manifest as touched, but the fixture verifies its contents remain identical. A production adapter must distinguish versioned releases from dependency-only edits and validate actual file differences.
 

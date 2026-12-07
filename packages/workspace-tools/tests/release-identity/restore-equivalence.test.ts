@@ -111,7 +111,20 @@ describe("restoreCandidatePackArgs", () => {
 });
 
 test("enables the historical packaging lifecycle when rebuilding", () => {
-  expect(restoreCandidatePackArgs("packages/example", "@example/pkg", "/tmp/out", true)).toEqual([
-    "pack", "--workspace", "@example/pkg", "--json", "--ignore-scripts=false", "--pack-destination", "/tmp/out",
+  expect(
+    restoreCandidatePackArgs(
+      "packages/example",
+      "@example/pkg",
+      "/tmp/out",
+      true,
+    ),
+  ).toEqual([
+    "pack",
+    "--workspace",
+    "@example/pkg",
+    "--json",
+    "--ignore-scripts=false",
+    "--pack-destination",
+    "/tmp/out",
   ]);
 });

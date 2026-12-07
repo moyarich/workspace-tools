@@ -3,7 +3,8 @@ import { auditSource } from "../../src/check-jsdoc/check-jsdoc.ts";
 
 describe("JSDoc source audit", () => {
   test("recognizes declarations, methods, callbacks and function types", () => {
-    const report = auditSource(`
+    const report = auditSource(
+      `
       /** Exported helper. */
       export function helper() {}
       /** Arrow helper. */
@@ -21,25 +22,37 @@ describe("JSDoc source audit", () => {
       }
       /** Constructor signature. */
       type Factory = new () => Example;
-    `, "example.ts");
+    `,
+      "example.ts",
+    );
     expect(report.total).toBe(7);
     expect(report.missing).toEqual([]);
   });
 
   test("reports missing functions and ignores ordinary comments", () => {
-    const report = auditSource(`
+    const report = auditSource(
+      `
       // Not JSDoc.
       function missing() {}
       const value = [1].map((n) => n + 1);
       interface Options { run(): void }
-    `, "example.ts");
+    `,
+      "example.ts",
+    );
     expect(report.total).toBe(3);
     expect(report.documented).toBe(0);
-    expect(report.missing.map((item) => item.name)).toEqual(["missing", "<anonymous>", "run"]);
+    expect(report.missing.map((item) => item.name)).toEqual([
+      "missing",
+      "<anonymous>",
+      "run",
+    ]);
   });
 
   test("names undocumented interface callbacks through type annotations", () => {
-    const report = auditSource("interface Options { resolve?: (value: string) => string }", "example.ts");
+    const report = auditSource(
+      "interface Options { resolve?: (value: string) => string }",
+      "example.ts",
+    );
     expect(report.missing.map((item) => item.name)).toEqual(["resolve"]);
   });
 

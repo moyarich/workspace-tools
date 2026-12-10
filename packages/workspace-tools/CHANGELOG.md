@@ -4,30 +4,46 @@ All notable user-facing changes to the installable `@moyarich/workspace-tools` p
 
 Reusable GitHub workflows and standalone actions are released separately from `moyarich/reusable-workflows`.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-06
+
+### Breaking changes
+
+- `discover-packages --json` and `--pretty-json` now return an object with `included`, `filtered`, and `total`. Update scripts that previously expected a package array to read `.included`.
+- Requires Node.js 24.11.0 or newer. Install optional npm dependencies to enable the JSDoc checker's native parser.
 
 ### Added
 
-- Add an opt-in internal Changesets engine to workspace-prepare-release for stable release planning and internal dependency updates.
-- Add changelog generation from reviewed notes, Unreleased entries, dependencies and optional package-scoped Git commits, with automatic UTC preparation dates.
-- Add Markdown stdout and structured JSON changelog output without writing physical changelog files, including when applying package versions.
+- **Release preparation:** Use `workspace-prepare-release` to preview or prepare stable releases across workspaces, automatically select changed packages, and update affected internal dependency ranges. No separate Changesets installation or configuration is required.
+- **Release planning reports:** Export a proposed release manifest with `--manifest <path>` and inspect publication baselines, selection reasons, and pending releases with `--report <path>`. Changes are applied only with `--write`.
+- **Explicit publication state:** Use `--changesets-state <path>` to provide verified published versions, approved targets, excluded packages, and reviewed release notes. A null published version represents a verified first release.
+- **Changelog generation:** Use `--changelog` to finalize release notes and `--changelog-from-git` to include package-scoped commit subjects. Use `--changelog-output stdout` or `json` to generate notes without writing changelog files.
+- **Approved release planning:** Use `workspace-approved-release` to verify selected package identities, versions, and the reviewed commit, and produce dependency-ordered publication stages without publishing.
+- **Package discovery:** View included and excluded packages with filtering reasons. Discover public packages without requiring `publishConfig`, or enable strict filtering with `--require-publish-config`.
+- **Release targets:** Discover repository, npm package, VS Code extension, and browser extension release targets independently.
+- **Unified CLI:** Run `workspace-tools --help` to discover schema validation, source selection, release validation, browser extension publishing, workflow copying, and workflow synchronization commands.
+- **JSDoc coverage:** Use `workspace-check-jsdoc src` to identify undocumented TypeScript declarations with source locations. Use `--json --no-assert` for machine-readable reporting without enforcing coverage.
+- **Programmatic API:** Import compiled Workspace Tools functions and TypeScript types directly from the npm package. JSON schemas are available through `@moyarich/workspace-tools/schemas/*`.
 
 ### Changed
 
-- Reconcile stable published versions and approved release targets before preparing manifests; reject ambiguous registry state and unresolved pending releases.
+- Existing executable names remain available alongside `workspace-prepare-release`, `workspace-approved-release`, `workspace-check-jsdoc`, and `workspace-tools`.
+- Release preparation reconciles verified registry versions before applying changes and requires review of unresolved pending releases.
+- Archive validation and browser extension packaging no longer require external ZIP, tar, or Python commands for the supported operations.
+- Public APIs include typed release planning, discovery, identity, publication verification, and schema validation results.
 
-## [0.2.2]
+### Fixed
 
-### Package and documentation
+- Prevent automatic version resolution from rolling back the version declared in a package manifest.
+- Include unchanged publishable packages when explicitly selecting `package-json` or `exact` version modes.
+- Preserve compatible internal dependency ranges and avoid unnecessary manifest or lockfile changes, including for private workspace roots.
+- Restore original manifests, changelogs, and lockfiles if release preparation fails during lockfile regeneration.
+- Recognize existing GitHub release drafts with temporary `untagged-*` identifiers and reject ambiguous or conflicting release identities.
+- Verify npm archive checksums before finalizing releases and reject malformed or conflicting publication metadata.
+- Preserve release notes and assets while required registry publication checks remain pending.
+- Verify historical package contents, including packages that require packaging lifecycle scripts to reproduce their published artifacts.
+- Reject unexpected or duplicate entries when validating companion ZIP archives.
 
-- **npm workspace monorepo** — Distribute the CLI from `packages/workspace-tools` while maintaining the package's commands and dedicated documentation.
-- **Package-focused release notes** — Keep the published CLI changelog and README focused on installable command-line capabilities rather than repository workflow maintenance.
-
-### Maintenance
-
-- **Updated workflow integration** — Align repository release and publication callers with the shared reusable workflow contracts.
-
-## [0.2.1]
+## [0.2.1] - 2026-10-13
 
 ### Release version resolution
 

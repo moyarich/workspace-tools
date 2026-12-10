@@ -59,4 +59,16 @@ describe("JSDoc source audit", () => {
   test("does not mistake generated code strings for functions", () => {
     expect(auditSource('const code = "() => 1";', "example.ts").total).toBe(0);
   });
+  test("reports UTF-16 source locations and recognizes private methods", () => {
+    const report = auditSource(
+      'const emoji = "😀";\nclass Example { #run() {} }',
+      "example.ts",
+    );
+    expect(report.total).toBe(1);
+    expect(report.missing[0]).toMatchObject({ line: 2, column: 17 });
+  });
+
+  test("rejects invalid TypeScript instead of auditing a partial AST", () => {
+    expect(() => auditSource("function (", "invalid.ts")).toThrow();
+  });
 });

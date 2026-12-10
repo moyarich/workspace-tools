@@ -1,0 +1,47 @@
+---
+title: Workspace tooling
+description: Use the workspace release, publish, dependency, and package-lock CLIs owned by Workspace Tools.
+---
+
+# Workspace tooling
+
+Workspace Tools is a standalone Node.js package providing reusable TypeScript APIs and the CLI implementation used by this monorepo's workflows. Use Node.js 24 or later.
+
+Install a published version in your project:
+
+```sh
+npm install @moyarich/workspace-tools
+```
+
+Run commands with `npm exec --` or import a supported feature module from your own Node.js code. See the [programmatic API](../05-programmatic-api/page.mdx) for examples.
+
+The CLI surface includes:
+
+```sh
+discover-packages
+workspace-dependency-check
+workspace-package-lock
+workspace-release-identity
+workspace-release
+workspace-prepare-release
+workspace-publish
+sim-version-resolver
+issue-dependency-tree
+workspace-approved-release
+workspace-check-jsdoc
+workspace-tools
+```
+
+The commands are built into `packages/workspace-tools/dist/bin/` and published independently as `@moyarich/workspace-tools`. Reusable workflows default to the version-matched monorepo source; the setup action lives under `actions/setup-workspace-tools`.
+
+`workspace-release` previews or creates workspace package releases. It supports version bumps, exact versions, and `package-json` mode, which releases the version already present in `package.json` without manufacturing a release-only version change.
+
+`workspace-publish` validates and publishes workspace packages. By default, a real publish verifies that the matching package release Git tag exists and points to `HEAD`.
+
+`workspace-dependency-check` checks external dependency freshness and internal workspace version alignment.
+
+`workspace-package-lock` reviews or recreates the root lockfile and can optionally commit the result.
+
+`workspace-release-identity` resolves the canonical package-scoped Git tag and GitHub Release name.
+
+`discover-packages` returns package metadata for terminal usage and workflow matrix construction. The reusable workflow integration lives in `moyarich/reusable-workflows`.

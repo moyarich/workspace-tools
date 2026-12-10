@@ -1,1 +1,1 @@
-export { finalizeChangelog } from "../../src/prepare-release/keep-a-changelog.mjs";
+export { finalizeChangelog } from "../../src/prepare-release/keep-a-changelog.ts";

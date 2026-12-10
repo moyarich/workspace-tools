@@ -1,0 +1,63 @@
+---
+title: Release identity
+description: Resolve canonical package release identity and historical Restore Release sources.
+---
+
+# Release identity
+
+Resolve the canonical Git tag and GitHub Release name for the root package:
+
+```sh
+npm exec -- workspace-release-identity --package . --pretty-json
+```
+
+## Tag scope compatibility
+
+The release identity CLI and approved workspace planner retain directory-scoped tags for nested packages. Root packages use their manifest name. The current approved release workflow, npm publishing and recovery default to manifest-name tags. Recovery also accepts an exact directory-scoped tag for the selected version, or an explicit custom tag prefix.
+
+The shared identity API supports both policies explicitly. A directory-scoped tag is not automatically renamed or substituted for a manifest-name tag: callers must preserve the identity of the existing release.
+
+Resolve a typed Restore Release source (historical examples refer to the original standalone repository):
+
+```sh
+npm exec -- workspace-release-identity restore-source \
+  --source 'run:37624987179' \
+  --repository moyarich/workspace-tools \
+  --pretty-json
+```
+
+The accepted source types are:
+
+```text
+commit:<sha>
+tag:<tag>
+run:<run-id>
+artifact:<artifact-id>
+github-url:<supported-github-url>
+```
+
+A GitHub Release URL is also accepted through the explicit `github-url:` form:
+
+```sh
+npm exec -- workspace-release-identity restore-source \
+  --source 'github-url:https://github.com/moyarich/workspace-tools/releases/tag/%40moyarich%2Fworkspace-tools%400.1.0' \
+  --repository moyarich/workspace-tools \
+  --pretty-json
+```
+
+The output includes the source kind, resolved kind, normalized source value, and exact full commit SHA.
+
+## Verify published-artifact equivalence
+
+When exact source provenance is unavailable, compare the candidate commit with the immutable package already present in a registry:
+
+```sh
+npm exec -- workspace-release-identity restore-equivalence --package . \
+  --commit 8b4539e214afc9d87dfbad3e52243e4426c26179 \
+  --registry https://registry.npmjs.org \
+  --pretty-json
+```
+
+You can repeat `--registry` for multiple published copies. A match from any supplied published registry proves artifact equivalence; other mismatches or lookup failures remain visible in the result.
+
+The registry in `restore-equivalence` selects an existing published artifact for comparison; public npm and GitHub Packages are separate destinations. Supply each registry explicitly when comparing multiple copies.

@@ -1,0 +1,103 @@
+---
+title: Workspace CLI
+description: Command reference for workspace automation shipped by Workspace Tools.
+---
+
+# Workspace CLI reference
+
+## discover-packages
+
+```sh
+discover-packages [--directory <directory>] [--workspaces] [--include-root-package] [--include-private] [--require-publish-config] [--require-test-script] [--require-build-script] [--json|--pretty-json]
+```
+
+Produces package metadata for scripts and the separate reusable discovery workflow in `moyarich/reusable-workflows`.
+
+## workspace-dependency-check
+
+```sh
+workspace-dependency-check [--package <selector>] [--all] [--json] [--no-assert] [--no-interactive]
+```
+
+Checks registry dependency freshness and internal workspace dependency versions. Interactive package selection is available in a terminal.
+
+## workspace-package-lock
+
+```sh
+workspace-package-lock [--dry-run] [--json] [--commit] [--branch=<branch>]
+```
+
+Reviews or regenerates the root `package-lock.json`, validates required CI platform packages, and can optionally commit and push the resulting lockfile.
+
+## workspace-release-identity
+
+```sh
+workspace-release-identity --package <selector> [--version=<version>] [--json|--pretty-json]
+```
+
+Returns the canonical package release identity. The Git tag is `<package-directory>@<version>`; the GitHub Release name is `<package-name> v<version>`.
+
+Resolve a Restore Release source to its exact historical commit:
+
+```sh
+workspace-release-identity restore-source --source <source> \
+  --repository <owner/name> \
+  [--json|--pretty-json]
+```
+
+`<source>` must use one of these typed forms:
+
+```text
+commit:<sha>
+tag:<tag>
+run:<run-id>
+artifact:<artifact-id>
+github-url:<supported-github-url>
+```
+
+Supported `github-url:` values are commit URLs, release-tag URLs, workflow-run URLs, and workflow-artifact URLs in the selected repository. Bare SHAs, tags, IDs, and URLs are rejected.
+
+The JSON result includes the original source, source kind, resolved kind, normalized value, and exact full commit SHA.
+
+Verify that a candidate commit contains package bytes matching at least one immutable published package copy:
+
+```sh
+workspace-release-identity restore-equivalence --package <selector> \
+  --commit <sha> \
+  --registry <url> \
+  [--registry <url> ...] \
+  [--json|--pretty-json]
+```
+
+When multiple published registries are supplied, one verified match is sufficient. The verifier packs the candidate source with lifecycle scripts disabled; it does not rebuild historical generated output. The result reports the matched registry plus per-registry comparison details.
+
+## workspace-release
+
+```sh
+workspace-release --package <selector> --mode bump --version patch
+workspace-release --package <selector> --mode exact --version 1.0.0
+workspace-release --package <selector> --mode=package-json
+```
+
+Release modes are `bump`, `exact`, and `package-json`. `package-json` reads the current manifest version and tags `HEAD` without invoking `npm version`.
+
+`--dry-run` reports registry and exact Git-tag conflicts without modifying repository state. Interactive package/version selection is disabled by `--no-interactive`.
+
+## workspace-prepare-release
+
+```sh
+workspace-prepare-release --package all --version-mode auto
+workspace-prepare-release --package example --version-mode bump --version-bump minor --write
+```
+
+Plans stable versions and dependency updates using the internal Changesets implementation. Exact and prerelease modes use the existing resolver. See the package README for publication state, changelog output and manifest options.
+
+## workspace-publish
+
+```sh
+workspace-publish [--package <selector>] [--registry=npm|github|all|both] [--tag=latest] [--access=public|restricted] [--dry-run] [--with-dependencies] [--no-verify-git-tag]
+```
+
+The default publishing destination is public npm (`registry.npmjs.org`). GitHub Packages is opt-in through `--registry=github`; `both` is a compatibility alias for `all`. Matching Git release tag verification defaults to enabled. A real publish requires `<package-directory>@<package.json.version>` to point to `HEAD`.
+
+`--dry-run` never publishes to a registry. With a selector it previews that package; without a selector it previews every publishable package.

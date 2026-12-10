@@ -1,4 +1,4 @@
-import { parse } from "@babel/parser";
+import { parseSync } from "oxc-parser";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve, relative, extname } from "node:path";
 
@@ -18,6 +18,7 @@ const functionTypes = new Set([
   "ClassMethod",
   "ClassPrivateMethod",
   "TSDeclareFunction",
+  "TSEmptyBodyFunctionExpression",
   "TSDeclareMethod",
   "TSMethodSignature",
   "TSCallSignatureDeclaration",
@@ -30,6 +31,11 @@ const wrappers = new Set([
   "VariableDeclarator",
   "VariableDeclaration",
   "ObjectProperty",
+  "Property",
+  "MethodDefinition",
+  "TSAbstractMethodDefinition",
+  "PropertyDefinition",
+  "TSAbstractPropertyDefinition",
   "ClassProperty",
   "ClassPrivateProperty",
   "TSPropertySignature",
@@ -91,15 +97,18 @@ function nameOf(node: AstNode, ancestors: AstNode[]): string {
 
 /** Audit executable functions and TypeScript function signatures in one source file. */
 export function auditSource(source: string, file: string): JsDocReport {
-  const ast = parse(source, {
+  const ast = parseSync(file, source, {
     sourceType: "unambiguous",
-    plugins: extname(file) === ".tsx" ? ["typescript", "jsx"] : ["typescript"],
-    sourceFilename: file,
+    lang: extname(file) === ".tsx" ? "tsx" : "ts",
+    preserveParens: false,
   });
-  const comments = (ast.comments ?? []).filter(
+  if (ast.errors.length)
+    throw new Error(
+      `Cannot parse ${file}: ${ast.errors.map((error) => error.message).join("; ")}`,
+    );
+  const comments = ast.comments.filter(
     /** Accept JSDoc block comments, not ordinary block or line comments. */
-    (comment) =>
-      comment.type === "CommentBlock" && comment.value.startsWith("*"),
+    (comment) => source.slice(comment.start, comment.start + 3) === "/**",
   );
   const report: JsDocReport = { total: 0, documented: 0, missing: [] };
 
@@ -147,14 +156,22 @@ export function auditSource(source: string, file: string): JsDocReport {
   /** Traverse AST children without revisiting attached comments or metadata. */
   function visit(node: AstNode, ancestors: AstNode[]): void {
     if (functionTypes.has(node.type)) {
+      const parent = ancestors.at(-1);
+      const location =
+        parent &&
+        ["MethodDefinition", "TSAbstractMethodDefinition"].includes(parent.type)
+          ? parent
+          : node;
+      const prefix = source.slice(0, location.start ?? 0);
+      const lines = prefix.split(/\r\n|[\n\r\u2028\u2029]/);
       report.total++;
       if (hasJsDoc(node, ancestors)) {
         report.documented++;
       } else {
         report.missing.push({
           file,
-          line: node.loc?.start.line ?? 1,
-          column: (node.loc?.start.column ?? 0) + 1,
+          line: lines.length,
+          column: (lines.at(-1)?.length ?? 0) + 1,
           kind: node.type,
           name: nameOf(node, ancestors),
         });

@@ -1,3 +1,8 @@
+import {
+  executeGitMutation,
+  inspectGitCommand,
+  createGitCommand,
+} from "../git/command.ts";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import {
   execFileSync,
@@ -5,7 +10,6 @@ import {
   type ExecFileSyncOptions,
 } from "node:child_process";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
 import { releaseIdentity } from "../release-identity/release-identity.ts";
 import {
@@ -403,6 +407,7 @@ function registryVersion(
       `Unable to verify ${spec} in ${registry}: ${
         stderr.trim() || commandError.message || "registry lookup failed"
       }`,
+      { cause: error },
     );
   }
 }
@@ -420,8 +425,7 @@ function registryVersion(
  * Previous tag or release commit.
  */
 function tagState(root: string, tag: string) {
-  const result = spawnSync(
-    "git",
+  const result = inspectGitCommand(
     ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`],
     {
       cwd: root,
@@ -444,11 +448,7 @@ function tagState(root: string, tag: string) {
   }
 
   const commit = result.stdout.trim();
-  const head = execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: root,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
+  const head = createGitCommand(root)(["rev-parse", "HEAD"]);
 
   return {
     name: tag,
@@ -459,15 +459,12 @@ function tagState(root: string, tag: string) {
 }
 
 function previousReleaseRef(root: string, selector: string): string | null {
-  const tags = execFileSync(
-    "git",
-    ["tag", "--list", `${selector}@*`, "--sort=-version:refname"],
-    {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  ).trim();
+  const tags = createGitCommand(root)([
+    "tag",
+    "--list",
+    `${selector}@*`,
+    "--sort=-version:refname",
+  ]);
 
   const tag = tags.split("\n").find(Boolean);
 
@@ -475,15 +472,14 @@ function previousReleaseRef(root: string, selector: string): string | null {
     return tag;
   }
 
-  const commit = execFileSync(
-    "git",
-    ["log", "-n", "1", "--format=%H", "--grep", `^release: ${selector}@[0-9]`],
-    {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  ).trim();
+  const commit = createGitCommand(root)([
+    "log",
+    "-n",
+    "1",
+    "--format=%H",
+    "--grep",
+    `^release: ${selector}@[0-9]`,
+  ]);
 
   return commit || null;
 }
@@ -510,15 +506,13 @@ function packageChanges(
 ): string[] {
   const range = previousRef ? `${previousRef}..HEAD` : "HEAD";
 
-  const log = execFileSync(
-    "git",
-    ["log", range, "--format=%B%x1e", "--", pkg.directory],
-    {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  ).trim();
+  const log = createGitCommand(root)([
+    "log",
+    range,
+    "--format=%B%x1e",
+    "--",
+    pkg.directory,
+  ]);
 
   return log
     ? log
@@ -698,13 +692,7 @@ export function release(argument: string, options: ReleaseOptions = {}) {
     throw new Error(`${pkg.manifest.name} is private and cannot be released.`);
   }
 
-  if (
-    execFileSync("git", ["status", "--porcelain"], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim()
-  ) {
+  if (createGitCommand(root)(["status", "--porcelain"])) {
     throw new Error(
       "Working tree must be clean before creating a package release.",
     );
@@ -795,18 +783,18 @@ ${plan.changelog.section}`);
 
     applyReleaseChangelog(plan.changelog);
 
-    execFileSync("git", ["add", ...plan.files], {
+    executeGitMutation(["add", ...plan.files], {
       cwd: root,
       ...operationRunOptions,
     });
 
-    execFileSync("git", ["commit", "-m", `release: ${plan.identity.tagName}`], {
+    executeGitMutation(["commit", "-m", `release: ${plan.identity.tagName}`], {
       cwd: root,
       ...operationRunOptions,
     });
   }
 
-  execFileSync("git", ["tag", plan.identity.tagName], {
+  executeGitMutation(["tag", plan.identity.tagName], {
     cwd: root,
     ...operationRunOptions,
   });
@@ -821,11 +809,7 @@ ${plan.changelog.section}`);
       name: plan.identity.tagName,
       exists: true,
       atHead: true,
-      commit: execFileSync("git", ["rev-parse", "HEAD"], {
-        cwd: root,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      }).trim(),
+      commit: createGitCommand(root)(["rev-parse", "HEAD"]),
     },
     changelog: plan.changelog.section,
     changelogSource: plan.changelog.source,
@@ -1118,18 +1102,4 @@ export function releaseWorkspacePackage(
   if (options.json && result) {
     console.log(JSON.stringify(result, null, 2));
   }
-}
-
-/**
- * Determine whether this module is the process entry point.
- *
- * @returns {boolean}
- * Whether this module was executed directly.
- */
-function isMainModule(): boolean {
-  if (!process.argv[1]) {
-    return false;
-  }
-
-  return import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 }

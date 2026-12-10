@@ -1,11 +1,11 @@
-import { execFileSync } from "node:child_process";
+import { executeGitHubCommand } from "../github-api/transport.js";
 import {
   buildDependencyGraph,
   type DependencyGraph,
-} from "./issue-dependency-tree";
+} from "./issue-dependency-tree.js";
 
 function gh(args: string[]): string {
-  return execFileSync("gh", args, { encoding: "utf8" });
+  return executeGitHubCommand(args);
 }
 
 export function resolveRepository(explicit?: string): string {

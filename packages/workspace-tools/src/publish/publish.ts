@@ -1,3 +1,5 @@
+import { createGitCommand } from "../git/command.ts";
+import { queryNpmField } from "../release-publication/npm-registry.ts";
 import {
   existsSync,
   mkdirSync,
@@ -10,9 +12,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { archiveChecksums } from "../release-publication/release-artifact.ts";
 
 import { releaseIdentity } from "../release-identity/release-identity.ts";
 import {
@@ -52,6 +53,13 @@ interface PackageArtifact {
   size: number | null;
   integrity: string | null;
   shasum: string | null;
+}
+
+function publicArtifact(
+  artifact: PackageArtifact,
+): Omit<PackageArtifact, "path"> {
+  const { filename, name, version, size, integrity, shasum } = artifact;
+  return { filename, name, version, size, integrity, shasum };
 }
 type PackageIdentity = Pick<WorkspacePackage, "directory" | "manifest">;
 interface PublishPlanItem {
@@ -327,68 +335,17 @@ export function packageRegistryState(
   registry: Registry,
 ) {
   const config = registryConfig(registry);
-  const directory = mkdtempSync(join(tmpdir(), "workspace-publish-registry-"));
-  const npmrc = join(directory, "npmrc");
-
-  const configLines = [`registry=${config.url}`];
-
-  if (config.token) {
-    configLines.push(`//${config.host}/:_authToken=\${NODE_AUTH_TOKEN}`);
-  }
-
-  writeFileSync(npmrc, configLines.concat("").join("\n"));
-
-  const args = [
-    "view",
-    `${pkg.manifest.name}@${pkg.manifest.version}`,
-    "version",
-    "--registry",
-    config.url,
-    "--json",
-  ];
-
-  const env = {
-    ...process.env,
-    NPM_CONFIG_USERCONFIG: npmrc,
-    npm_config_userconfig: npmrc,
-  };
-
-  if (config.token) {
-    env.NODE_AUTH_TOKEN = config.token;
-  } else {
-    delete env.NODE_AUTH_TOKEN;
-  }
-
+  const { name, version } = pkg.manifest;
   try {
-    execFileSync("npm", args, {
-      env,
-      stdio: "pipe",
-    });
-
-    return "published";
+    return queryNpmField({ name, version }, config, "version")
+      ? "published"
+      : "missing";
   } catch (error) {
-    const commandError = error as Error & {
-      stdout?: string | Buffer;
-      stderr?: string | Buffer;
-    };
-    const output = [
-      commandError.stdout ?? "",
-      commandError.stderr ?? "",
-      commandError.message,
-    ].join("\n");
-
-    if (/E404|404 Not Found|is not in this registry/i.test(output)) {
-      return "missing";
-    }
-
+    const message = error instanceof Error ? error.message : String(error);
     throw new Error(
-      `Could not check ${pkg.manifest.name}@${pkg.manifest.version} on ${registry}: ${commandError.message}`,
+      `Could not check ${name}@${version} on ${registry}: ${message}`,
+      { cause: error },
     );
-  } finally {
-    rmSync(directory, {
-      recursive: true,
-      force: true,
-    });
   }
 }
 
@@ -403,14 +360,10 @@ export function packageGitTagState(root: string, pkg: PackageIdentity) {
   const identity = releaseIdentity(pkg);
   const name = identity.tagName;
 
-  let commit = "";
+  let commit: string;
 
   try {
-    commit = execFileSync("git", ["rev-list", "-n", "1", name], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
+    commit = createGitCommand(root)(["rev-list", "-n", "1", name]);
   } catch {
     commit = "";
   }
@@ -419,11 +372,7 @@ export function packageGitTagState(root: string, pkg: PackageIdentity) {
     return { name, exists: false, atHead: false, commit: null };
   }
 
-  const head = execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: root,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
+  const head = createGitCommand(root)(["rev-parse", "HEAD"]);
 
   return {
     name,
@@ -519,7 +468,7 @@ export function packageArtifactFromFile(
     throw new Error(`Package artifact does not exist: ${resolvedPath}`);
   }
 
-  let manifestRaw = "";
+  let manifestRaw: string;
 
   try {
     manifestRaw = execFileSync(
@@ -530,9 +479,10 @@ export function packageArtifactFromFile(
         stdio: ["ignore", "pipe", "pipe"],
       },
     );
-  } catch {
+  } catch (error) {
     throw new Error(
       `Unable to read package/package.json from ${resolvedPath}.`,
+      { cause: error },
     );
   }
 
@@ -551,6 +501,7 @@ export function packageArtifactFromFile(
   }
 
   const bytes = readFileSync(resolvedPath);
+  const checksums = archiveChecksums(bytes);
 
   return {
     path: resolvedPath,
@@ -558,8 +509,8 @@ export function packageArtifactFromFile(
     name: pkg.manifest.name,
     version: pkg.manifest.version,
     size: statSync(resolvedPath).size,
-    shasum: createHash("sha1").update(bytes).digest("hex"),
-    integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
+    shasum: checksums.sha1,
+    integrity: checksums.integrity,
   };
 }
 
@@ -982,7 +933,7 @@ export function publish({
       gitTags,
       canPublish: tagProblems.length === 0,
       reason: tagProblems.length ? tagProblems.join(" ") : null,
-      artifacts: artifacts.map(({ path: _path, ...artifact }) => artifact),
+      artifacts: artifacts.map(publicArtifact),
       ...serializePublishPlan(plan, { registry, tag, access }),
     };
   }
@@ -1107,9 +1058,7 @@ export function publish({
         gitTags,
         canPublish: tagProblems.length === 0,
         reason: tagProblems.length ? tagProblems.join(" ") : null,
-        artifacts: [...artifacts.values()].map(
-          ({ path: _path, ...artifact }) => artifact,
-        ),
+        artifacts: [...artifacts.values()].map(publicArtifact),
         ...serializePublishPlan(plan, { registry, tag, access }),
       };
     }
@@ -1165,9 +1114,7 @@ export function publish({
       suggestedTag,
       access,
       results,
-      artifacts: [...artifacts.values()].map(
-        ({ path: _path, ...artifact }) => artifact,
-      ),
+      artifacts: [...artifacts.values()].map(publicArtifact),
       packages: serializePublishPlan(plan, { registry, tag, access }).packages,
     };
   } finally {
@@ -1265,17 +1212,4 @@ export function publishWorkspacePackage(
   }
 
   return result;
-}
-
-/**
- * Determine whether this module is being executed directly.
- *
- * @returns {boolean}
- */
-function isMainModule(): boolean {
-  if (!process.argv[1]) {
-    return false;
-  }
-
-  return import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 }

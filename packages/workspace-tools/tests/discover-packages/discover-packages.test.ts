@@ -10,6 +10,11 @@ import {
   type DiscoverPackagesOptions,
 } from "../../src/discover-packages/discover-packages";
 
+import {
+  declaredWorkspacePatterns,
+  workspaceManifestFiles,
+} from "../../src/workspace/discovery.ts";
+
 const originalCwd = process.cwd();
 const tempDirectories: string[] = [];
 
@@ -166,6 +171,32 @@ describe("discoverPackages", () => {
     ).toEqual(["@moya/alpha", "@moya/beta"]);
   });
 
+  it("shares workspace glob rules while retaining tracked-only discovery", () => {
+    const root = makeRepo();
+    writeJson("package.json", {
+      private: true,
+      workspaces: { packages: ["./packages/**/", "!./packages/excluded/**"] },
+    });
+    writeJson("packages/alpha/package.json", { name: "alpha" });
+    writeJson("packages/nested/beta/package.json", { name: "beta" });
+    writeJson("packages/excluded/hidden/package.json", { name: "hidden" });
+    execFileSync("git", ["add", "."]);
+    writeJson("packages/untracked/package.json", { name: "untracked" });
+
+    expect(
+      discoverPackages(options({ useWorkspaces: true })).map((pkg) => pkg.name),
+    ).toEqual(["alpha", "beta"]);
+    expect(
+      workspaceManifestFiles(root, declaredWorkspacePatterns(root) ?? []).map(
+        (file) => path.relative(root, file).split(path.sep).join("/"),
+      ),
+    ).toEqual([
+      "packages/alpha/package.json",
+      "packages/nested/beta/package.json",
+      "packages/untracked/package.json",
+    ]);
+  });
+
   it("accepts access-only publishConfig and explains excluded workspaces", () => {
     makeRepo();
     writeJson("package.json", {
@@ -265,6 +296,11 @@ describe("discoverPackages", () => {
         name: "@moya/root",
         version: "1.0.0",
         private: false,
+        scoped: true,
+        scope: "@moya",
+        publishable: true,
+        hasPublishConfig: false,
+        guidance: [],
       },
     ];
 

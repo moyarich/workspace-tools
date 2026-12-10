@@ -4,13 +4,34 @@ CLI utilities for npm workspaces: package discovery, dependency checks, lockfile
 
 ## Requirements
 
-Node.js 24+ and npm 11+.
+Node.js 24.11.0+ and npm 11+.
 
 ## Install
 
 ```sh
 npm install --save-dev @moyarich/workspace-tools
 ```
+
+## Upgrading to 0.3.0
+
+Workspace Tools is independently versioned from reusable GitHub workflows. Workflow consumers do not need to install the CLI separately when using workflows that manage tooling setup. For direct CLI consumers, discovery JSON output now returns an object with `included`, `filtered` and `total`; migrate scripts that previously consumed a bare array to `.included`. See the [changelog](./CHANGELOG.md) for other upgrade notes.
+
+## Combined automation CLI
+
+The package includes the `workspace-tools` executable. Run `npm exec -- workspace-tools --help` after installation to discover its subcommands.
+
+## Standalone development
+
+This directory is an independent Node.js package. Copy it into a separate directory outside the monorepo, then run:
+
+```sh
+npm install
+npm run build
+npm test
+npm pack
+```
+
+No Actions package or root distribution is required for the package build. GitHub Actions consume this package through its installed executables and public exports; no duplicate Workspace Tools bundle is required.
 
 ## Commands
 
@@ -25,6 +46,9 @@ npm install --save-dev @moyarich/workspace-tools
 | `sim-version-resolver`       | Preview semantic version changes                    |
 | `workspace-publish`          | Validate and publish package artifacts              |
 | `issue-dependency-tree`      | Inspect GitHub issue dependencies                   |
+| `workspace-approved-release` | Validate an approved release plan                   |
+| `workspace-check-jsdoc`      | Audit TypeScript documentation coverage             |
+| `workspace-tools`            | Run combined automation commands                    |
 
 Run any tool with `npm exec` or consult its `--help` output:
 
@@ -163,9 +187,9 @@ Changesets is selected automatically for stable auto/bump planning and dependenc
 ## Further information
 
 - [Package changelog](./CHANGELOG.md)
-- [Documentation](https://github.com/moyarich/workspace-tools/tree/main/docs)
-- [Runnable examples](https://github.com/moyarich/workspace-tools/tree/main/examples)
-- [Repository and playground](https://github.com/moyarich/workspace-tools)
+- [Documentation](https://github.com/moyarich/reusable-workflows/tree/main/docs)
+- [Runnable examples](https://github.com/moyarich/reusable-workflows/tree/main/examples)
+- [Repository and playground](https://github.com/moyarich/reusable-workflows)
 - [Reusable GitHub workflows](https://github.com/moyarich/reusable-workflows) (maintained and released separately)
 
 Licensed under MIT.
@@ -180,3 +204,16 @@ npm exec -- workspace-check-jsdoc packages --json --no-assert
 ```
 
 Use `--no-assert` for report-only mode. The audit measures comment presence, not documentation quality.
+
+## Programmatic API
+
+The package publishes reusable feature modules with TypeScript declarations and JSDoc. Import a feature directly rather than calling its executable or importing repository source files.
+
+```ts
+import { findCanonicalRelease } from "@moyarich/workspace-tools/release-finalize/find-canonical-release";
+import { planChangesetsRelease } from "@moyarich/workspace-tools/prepare-release/changesets-engine";
+import { planNativeRelease } from "@moyarich/workspace-tools/prepare-release/prepare-release";
+import { validateSchema } from "@moyarich/workspace-tools";
+```
+
+Command-only entry points remain executable commands. The public module paths are listed in the package exports map.

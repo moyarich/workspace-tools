@@ -1,3 +1,4 @@
+import { createGitCommand, executeGitMutation } from "../git/command.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -27,7 +28,7 @@ export const DEFAULT_CI_LOCKFILE_PACKAGES = ["@rollup/rollup-linux-x64-gnu"];
 
 /** Validate that platform-specific packages required by CI are represented in the lockfile. */
 export function assertLockfilePackages(
-  lock: any,
+  lock: { packages?: Record<string, unknown> } | null | undefined,
   requiredPackages = DEFAULT_CI_LOCKFILE_PACKAGES,
 ) {
   const packages = lock?.packages ?? {};
@@ -43,13 +44,7 @@ export function assertLockfilePackages(
 }
 
 function git(root: string, args: string[], options: { quiet?: boolean } = {}) {
-  return execFileSync("git", args, {
-    cwd: root,
-    encoding: "utf8",
-    stdio: options.quiet
-      ? ["ignore", "pipe", "pipe"]
-      : ["ignore", "pipe", "inherit"],
-  }).trim();
+  return createGitCommand(root, true, options.quiet ? "pipe" : "inherit")(args);
 }
 
 function assertSafeBranch(branch: string) {
@@ -156,11 +151,10 @@ export function updateWorkspacePackageLock(
       if (staged !== "package-lock.json")
         throw new Error("Refusing to commit unexpected staged files.");
 
-      execFileSync("git", ["config", "user.name", "github-actions[bot]"], {
+      executeGitMutation(["config", "user.name", "github-actions[bot]"], {
         cwd: root,
       });
-      execFileSync(
-        "git",
+      executeGitMutation(
         [
           "config",
           "user.email",
@@ -168,13 +162,11 @@ export function updateWorkspacePackageLock(
         ],
         { cwd: root },
       );
-      execFileSync(
-        "git",
+      executeGitMutation(
         ["commit", "-m", "chore(workspaces): recreate package-lock.json"],
         { cwd: root, stdio: "inherit" },
       );
-      execFileSync(
-        "git",
+      executeGitMutation(
         ["push", "--", "origin", `HEAD:refs/heads/${branch}`],
         { cwd: root, stdio: "inherit" },
       );

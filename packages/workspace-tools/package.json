@@ -1,6 +1,6 @@
 {
   "name": "@moyarich/workspace-tools",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "CLI tooling for Node.js workspaces, package discovery, releases, publishing, dependency checks, and repository automation.",
   "keywords": [
     "workspace",
@@ -15,32 +15,34 @@
     "workspace-tools",
     "release-draft"
   ],
-  "homepage": "https://github.com/moyarich/workspace-tools#readme",
+  "homepage": "https://github.com/moyarich/reusable-workflows/tree/main/packages/workspace-tools",
   "bugs": {
-    "url": "https://github.com/moyarich/workspace-tools/issues"
+    "url": "https://github.com/moyarich/reusable-workflows/issues"
   },
   "publisher": "moyarich",
   "author": "Moya Richards",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/moyarich/workspace-tools.git",
+    "url": "git+https://github.com/moyarich/reusable-workflows.git",
     "directory": "packages/workspace-tools"
   },
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.11.0"
   },
   "packageManager": "npm@11",
   "files": [
-    "dist/bin",
+    "dist",
     "README.md",
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "vite build --config vite.cli.config.ts --mode issue-dependency-tree && vite build --config vite.cli.config.ts --mode discover-packages && vite build --config vite.cli.config.ts --mode workspace-release && vite build --config vite.cli.config.ts --mode sim-version-resolver && vite build --config vite.cli.config.ts --mode workspace-publish && vite build --config vite.cli.config.ts --mode workspace-dependency-check && vite build --config vite.cli.config.ts --mode workspace-package-lock && vite build --config vite.cli.config.ts --mode workspace-release-identity && vite build --config vite.cli.config.ts --mode workspace-approved-release && vite build --config vite.cli.config.ts --mode workspace-prepare-release && vite build --config vite.cli.config.ts --mode workspace-check-jsdoc",
-    "test": "vitest run tests",
-    "pack:check": "npm pack --dry-run"
+    "build": "npm run build:modules && npm run build:bin",
+    "test": "vitest run",
+    "pack:check": "npm pack --dry-run",
+    "build:modules": "tsc -p tsconfig.modules.json && node --input-type=module -e \"import { cpSync } from 'node:fs'; cpSync('src/schemas', 'dist/schemas', { recursive: true });\"",
+    "build:bin": "vite build --app"
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org"
@@ -56,17 +58,38 @@
     "workspace-release-identity": "dist/bin/workspace-release-identity.mjs",
     "workspace-approved-release": "dist/bin/workspace-approved-release.mjs",
     "workspace-prepare-release": "dist/bin/workspace-prepare-release.mjs",
-    "workspace-check-jsdoc": "dist/bin/workspace-check-jsdoc.mjs"
+    "workspace-check-jsdoc": "dist/bin/workspace-check-jsdoc.mjs",
+    "workspace-tools": "dist/bin/workspace-tools.mjs"
   },
   "dependencies": {
     "@changesets/apply-release-plan": "8.2.0",
     "@changesets/assemble-release-plan": "7.1.0",
     "@changesets/config": "4.1.0",
     "@inquirer/prompts": "^8.7.4",
-    "semver": "^7.8.5"
+    "semver": "^7.8.5",
+    "commander": "^15.0.0",
+    "yaml": "^2.9.1",
+    "ajv": "^8.17.1",
+    "oxc-parser": "0.153.0",
+    "fflate": "^0.8.2",
+    "tar": "7.5.22"
   },
-  "exports": {},
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./schemas/*": "./dist/schemas/*",
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js"
+    }
+  },
   "devDependencies": {
-    "@babel/parser": "^8.0.7"
+    "vite": "^8.3.4",
+    "vitest": "^3.2.4",
+    "typescript": "^5.9.2",
+    "@types/node": "^24.3.1",
+    "@types/semver": "^7.8.0"
   }
 }

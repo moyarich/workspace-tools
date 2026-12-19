@@ -32,6 +32,19 @@ describe("releaseIdentity", () => {
     });
   });
 
+  test("supports explicit manifest-name scope without changing the legacy default", () => {
+    const pkg = {
+      directory: "./packages/widget/",
+      manifest: { name: "@scope/widget", version: "1.2.3" },
+    };
+    expect(releaseIdentity(pkg).tagName).toBe("packages/widget@1.2.3");
+    expect(releaseIdentity(pkg, "1.2.3", "package-name")).toMatchObject({
+      tagName: "@scope/widget@1.2.3",
+      tagPrefix: "@scope/widget@",
+      releaseName: "@scope/widget v1.2.3",
+    });
+  });
+
   describe("root package", () => {
     test("uses the package name as the tag scope", () => {
       const pkg = {

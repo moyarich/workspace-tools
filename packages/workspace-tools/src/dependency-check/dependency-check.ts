@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
 import {
   packageInfo,
@@ -178,8 +177,6 @@ export function dependencyCheck(
   root: string,
   pkg: WorkspacePackage,
 ): DependencyCheckResult[] {
-  let outdated: Record<string, OutdatedDependency> = {};
-
   const outdatedResult = spawnSync(
     "npm",
     ["outdated", "--workspace", pkg.manifest.name, "--json"],
@@ -204,7 +201,7 @@ export function dependencyCheck(
     throw new Error(outdatedResult.stderr.trim() || "npm outdated failed.");
   }
 
-  outdated = parseOutdated(outdatedOutput);
+  const outdated = parseOutdated(outdatedOutput);
 
   const internal = new Map(
     workspacePackages(root).map((item) => [item.manifest.name, item]),
@@ -816,18 +813,4 @@ export function runDependencyCheck(
   }
 
   checkPackage(root, selectedPackage, format, options);
-}
-
-/**
- * Determine whether this module is the process entry point.
- *
- * @returns {boolean}
- * Whether this module was executed directly.
- */
-function isMainModule(): boolean {
-  if (!process.argv[1]) {
-    return false;
-  }
-
-  return import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 }

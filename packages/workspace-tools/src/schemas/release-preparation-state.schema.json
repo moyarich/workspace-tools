@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Release preparation state",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "publishedVersions": {
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "approvedTargets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "excludedPending": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "changelogs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "notes": {
+            "type": "string"
+          },
+          "links": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repository", "tag"],
+            "properties": {
+              "repository": {
+                "type": "string",
+                "pattern": "^https://github\\.com/[\\w.-]+/[\\w.-]+$"
+              },
+              "tag": {
+                "type": "string",
+                "minLength": 1
+              },
+              "previousTag": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

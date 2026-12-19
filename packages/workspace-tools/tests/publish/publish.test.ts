@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { beforeEach, test, vi } from "vitest";
 
@@ -169,6 +170,9 @@ test("packageRegistryState isolates npmjs from inherited GitHub Packages scope c
       "--registry",
       "https://registry.npmjs.org",
       "--json",
+      "--prefer-online",
+      "--fetch-retries=1",
+      "--fetch-timeout=20000",
     ]);
     assert.equal(options.env.NODE_AUTH_TOKEN, undefined);
     assert.match(
@@ -296,7 +300,7 @@ test("parsePackResult validates and exposes the packed artifact metadata", () =>
   );
 
   assert.deepEqual(artifact, {
-    path: "/tmp/artifacts/moyarich-workspace-tools-0.1.2.tgz",
+    path: resolve("/tmp/artifacts", "moyarich-workspace-tools-0.1.2.tgz"),
     filename: "moyarich-workspace-tools-0.1.2.tgz",
     name: "@moyarich/workspace-tools",
     version: "0.1.2",
@@ -461,6 +465,6 @@ test("parsePackResult accepts packed dist output", () => {
 
   assert.equal(
     artifact.path,
-    "/tmp/artifacts/moyarich-workspace-tools-0.1.2.tgz",
+    resolve("/tmp/artifacts", "moyarich-workspace-tools-0.1.2.tgz"),
   );
 });

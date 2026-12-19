@@ -11,9 +11,17 @@ const BUMPS = new Set([
   "prerelease",
 ] as const);
 
-type Bump = Parameters<typeof semver.inc>[1];
+type Bump = typeof BUMPS extends Set<infer T> ? T : never;
 
-/** Resolve a version spec without modifying files or publishing. */
+/**
+ * Resolve an explicit semantic version or a supported semantic-version bump without modifying files.
+ * @param currentVersion - Current valid semantic version.
+ * @param versionSpec - Exact semantic version or supported bump keyword.
+ * @returns Exact version or computed next version.
+ * @throws Error for an invalid current version, unsupported bump, or failed increment.
+ * @example
+ * resolveNextVersion("1.2.3", "minor"); // "1.3.0"
+ */
 export function resolveNextVersion(
   currentVersion: string,
   versionSpec: string,
@@ -37,6 +45,15 @@ export function resolveNextVersion(
   return next;
 }
 
+/**
+ * Resolve a release version according to the selected version mode.
+ * @param currentVersion - Current package manifest version.
+ * @param mode - Bump, exact, or package-json selection mode.
+ * @param bump - SemVer bump for bump mode; defaults to patch.
+ * @param exactVersion - Explicit target for exact mode.
+ * @returns Selected semantic version.
+ * @throws Error when the selected mode or its required version is invalid.
+ */
 export function resolveVersionSelection(
   currentVersion: string,
   mode: "bump" | "exact" | "package-json",

@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { prepareRelease } from "../../src/prepare-release/prepare-release.ts";
+import { planNativeRelease } from "../../src/prepare-release/prepare-release.ts";
 
 const installation = process.argv[2];
 assert(installation, "Pass the isolated Changesets installation directory");
@@ -131,12 +131,10 @@ try {
   assert.equal(versions["@example/consumer"], "0.1.1");
   assert.equal(versions["@example/compatible"], undefined);
   assert.equal(versions["@example/dev"], "0.1.0");
-  const current = prepareRelease(
-    root,
-    "@example/core",
-    { mode: "bump", bump: "minor" },
-    false,
-  );
+  const current = planNativeRelease(root, "@example/core", {
+    mode: "bump",
+    bump: "minor",
+  }).manifest;
   assert.deepEqual(snapshot(), before);
   record("planning and propagation", {
     changesets: versions,
@@ -253,18 +251,18 @@ try {
       expected,
     );
   }
-  const exact = prepareRelease(root, "@example/core", {
+  const exact = planNativeRelease(root, "@example/core", {
     mode: "exact",
     exactVersion: "5.2.3",
-  });
+  }).manifest;
   assert.equal(
     exact.packages.find((p) => p.name === "@example/core").version,
     "5.2.3",
   );
-  const prerelease = prepareRelease(root, "@example/core", {
+  const prerelease = planNativeRelease(root, "@example/core", {
     mode: "bump",
     bump: "preminor",
-  });
+  }).manifest;
   assert.equal(
     prerelease.packages.find((p) => p.name === "@example/core").version,
     "0.3.0-0",

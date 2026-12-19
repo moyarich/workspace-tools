@@ -1,0 +1,25 @@
+---
+title: Publishing workspace packages
+description: Validate and publish workspace packages with release-tag guardrails.
+---
+
+# Publishing workspace packages
+
+Preview publication without changing a registry:
+
+```sh
+workspace-publish --package css-expand-collapse --registry npm --dry-run
+workspace-publish --package css-expand-collapse --registry github --dry-run
+```
+
+Public npm is the default registry. GitHub Packages is opt-in. A real publish requires an explicit distribution tag.
+
+```sh
+workspace-publish --package css-expand-collapse --registry npm --tag latest
+```
+
+The command checks the canonical package release tag, validates dependencies, runs package validation scripts when present, packs the artifact and checks registry state. A version already published to a selected registry is skipped; missing destinations can be retried independently.
+
+Use `--registry all` to target all supported default registries. Use `--no-verify-git-tag` only when intentionally bypassing tag verification.
+
+The reusable publish workflow finalizes the matching GitHub Release only after successful publication. Staged publication is not final publication.

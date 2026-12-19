@@ -1,32 +1,28 @@
-import { readdirSync, existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+/** Interactive CLI prompting utilities. @module */
+import { readFileSync } from "node:fs";
+import { basename, dirname, relative, sep } from "node:path";
+import {
+  declaredWorkspacePatterns,
+  workspaceManifestFiles,
+} from "../../workspace/discovery.js";
 import { spawnSync } from "node:child_process";
-import { assertInteractive } from "./index.ts";
+import { assertInteractive, chooseOne } from "./prompts.js";
 
-/** Available root and direct-child workspace packages for interactive CLI selection. */
+/** Available root and declared workspace packages for interactive CLI selection. */
 export function packageChoices(
   root = process.cwd(),
 ): { name: string; value: string }[] {
   const choices = [{ name: "Root package (.)", value: "." }];
-  const manifestPath = resolve(root, "package.json");
-  if (existsSync(manifestPath)) {
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    const patterns: string[] = manifest.workspaces ?? [];
-    for (const pattern of patterns) {
-      if (!pattern.endsWith("/*")) continue;
-      const base = pattern.slice(0, -2),
-        folder = resolve(root, base);
-      if (!existsSync(folder)) continue;
-      for (const entry of readdirSync(folder, { withFileTypes: true })) {
-        const path = resolve(folder, entry.name, "package.json");
-        if (!entry.isDirectory() || !existsSync(path)) continue;
-        const pkg = JSON.parse(readFileSync(path, "utf8"));
-        choices.push({
-          name: `${pkg.name ?? entry.name} (${base}/${entry.name})`,
-          value: `${base}/${entry.name}`,
-        });
-      }
-    }
+  for (const file of workspaceManifestFiles(
+    root,
+    declaredWorkspacePatterns(root) ?? [],
+  )) {
+    const directory = relative(root, dirname(file)).split(sep).join("/");
+    const pkg = JSON.parse(readFileSync(file, "utf8"));
+    choices.push({
+      name: `${pkg.name ?? basename(directory)} (${directory})`,
+      value: directory,
+    });
   }
   return choices;
 }
@@ -37,7 +33,7 @@ export async function selectOne(
 ): Promise<string | undefined> {
   assertInteractive();
   if (!choices.length) return undefined;
-  // Use Inquirer for short lists, fzf for larger searchable collections.
+  // Use a numbered menu for short lists, fzf for larger searchable collections.
   if (choices.length >= 8) {
     const probe = spawnSync("fzf", ["--version"], { stdio: "ignore" });
     if (!probe.error && probe.status === 0) {
@@ -46,13 +42,13 @@ export async function selectOne(
         [
           "--prompt",
           message + "> ",
-          "--delimiter=\\t",
+          "--delimiter=\t",
           "--with-nth=2..",
           "--exit-0",
         ],
         {
           input:
-            choices.map((choice, i) => `${i}\\t${choice.name}`).join("\n") +
+            choices.map((choice, i) => `${i}\t${choice.name}`).join("\n") +
             "\n",
           encoding: "utf8",
           stdio: ["pipe", "pipe", "inherit"],
@@ -71,6 +67,5 @@ export async function selectOne(
       return choices[index].value;
     }
   }
-  const { select } = await import("@inquirer/prompts");
-  return select({ message, choices });
+  return chooseOne(choices, message);
 }

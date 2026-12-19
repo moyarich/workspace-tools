@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { pendingDeclaredReleases } from "../../src/prepare-release/publication-state.ts";
 import { execFileSync } from "node:child_process";
 import {
   mkdtempSync,
@@ -11,6 +12,28 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+const declared = [
+  { name: "@fixture/core", version: "0.1.1" },
+  { name: "@fixture/ui", version: "0.2.0" },
+  { name: "@fixture/unchanged", version: "0.1.0" },
+  { name: "@fixture/older", version: "0.1.0" },
+  { name: "@fixture/first", version: "0.1.0" },
+];
+assert.deepEqual(
+  pendingDeclaredReleases(declared, {
+    "@fixture/core": "0.1.0",
+    "@fixture/ui": "0.1.0",
+    "@fixture/unchanged": "0.1.0",
+    "@fixture/older": "0.2.0",
+    "@fixture/first": null,
+  }),
+  [declared[0], declared[1], declared[4]],
+);
+assert.throws(
+  () => pendingDeclaredReleases(declared, {}),
+  /Missing verified publication state/,
+);
 
 const cli = fileURLToPath(
   new URL("../../dist/bin/workspace-prepare-release.mjs", import.meta.url),
@@ -224,6 +247,92 @@ try {
     "Production CLI preview, application, lockfile and approved replay passed.",
   );
 
+  // Advanced peer ranges must remain internal edges even when the published
+  // baseline is outside the current range (as in an unpublished release draft).
+  const advancedRoot = mkdtempSync(join(tmpdir(), "workspace-advanced-peer-"));
+  try {
+    write(join(advancedRoot, "package.json"), {
+      name: "advanced-fixture",
+      private: true,
+      workspaces: ["packages/*"],
+    });
+    const coreDir = join(advancedRoot, "packages/core");
+    const uiDir = join(advancedRoot, "packages/ui");
+    mkdirSync(coreDir, { recursive: true });
+    mkdirSync(uiDir, { recursive: true });
+    write(join(coreDir, "package.json"), {
+      name: "@fixture/core",
+      version: "0.1.1",
+    });
+    write(join(uiDir, "package.json"), {
+      name: "@fixture/ui",
+      version: "0.2.0",
+      peerDependencies: { "@fixture/core": "^0.1.1" },
+    });
+    const advancedState = join(advancedRoot, "state.json");
+    write(advancedState, {
+      publishedVersions: {
+        "@fixture/core": "0.1.0",
+        "@fixture/ui": "0.1.0",
+      },
+      approvedTargets: {
+        "@fixture/core": "0.1.1",
+        "@fixture/ui": "0.2.0",
+      },
+    });
+    const advancedRun = (...args) =>
+      JSON.parse(
+        execFileSync(
+          process.execPath,
+          [
+            cli,
+            "--package",
+            "@fixture/core",
+            "--changesets-state",
+            advancedState,
+            ...args,
+          ],
+          {
+            cwd: advancedRoot,
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "pipe"],
+            env: { ...process.env, npm_config_offline: "true" },
+          },
+        ),
+      );
+    const advanced = advancedRun();
+    assert.deepEqual(
+      Object.fromEntries(advanced.packages.map((p) => [p.name, p.version])),
+      { "@fixture/core": "0.1.1", "@fixture/ui": "0.2.0" },
+    );
+    assert.deepEqual(advanced.pending, []);
+    advancedRun("--write");
+    assert.equal(
+      JSON.parse(readFileSync(join(uiDir, "package.json"), "utf8"))
+        .peerDependencies["@fixture/core"],
+      "^0.1.1",
+    );
+    // A new target outside the actual range still propagates the peer update.
+    write(advancedState, {
+      publishedVersions: {
+        "@fixture/core": "0.1.0",
+        "@fixture/ui": "0.1.0",
+      },
+      approvedTargets: {
+        "@fixture/core": "0.2.0",
+        "@fixture/ui": "0.2.0",
+      },
+    });
+    advancedRun("--write");
+    assert.equal(
+      JSON.parse(readFileSync(join(uiDir, "package.json"), "utf8"))
+        .peerDependencies["@fixture/core"],
+      "^0.2.0",
+    );
+  } finally {
+    rmSync(advancedRoot, { recursive: true, force: true });
+  }
+
   // Test Git notes and the dedicated flag against a real package-scoped history.
   const git = (...args) =>
     execFileSync("git", args, { cwd: root, stdio: "pipe" });
@@ -295,6 +404,7 @@ try {
       [
         "const args = process.argv.slice(2);",
         'if (args[0] !== "view" || args[2] !== "versions" || !args.includes("--prefer-online")) process.exit(99);',
+        'if (process.env.FIXTURE_STRUCTURED_404) { console.log(JSON.stringify({error:{code:"E404"}})); process.exit(1); }',
         'if (process.env.FIXTURE_REGISTRY_FAILURE) { console.error("E404"); process.exit(1); }',
         'if (args[1] === "@fixture/core") console.log(JSON.stringify(["0.1.0", "0.3.0-beta.1", "0.0.9"]));',
         'else if (args[1] === "@fixture/addon") console.log(JSON.stringify("0.1.0"));',
@@ -342,6 +452,44 @@ try {
   mkdirSync(firstDir);
   const firstManifest = join(firstDir, "package.json");
   write(firstManifest, { name: "@fixture/first", version: "0.0.0" });
+  const provisionalArgs = [
+    cli,
+    "--package",
+    "@fixture/first",
+    "--draft-scope",
+    "--initial-version",
+    "0.3.2",
+  ];
+  const provisionalRun = (args) =>
+    execFileSync(process.execPath, args, {
+      cwd: root,
+      env: { ...env, FIXTURE_STRUCTURED_404: "1" },
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  const provisional = JSON.parse(provisionalRun(provisionalArgs));
+  assert.equal(provisional.packages[0].version, "0.3.2");
+  assert.deepEqual(provisional.changedFiles, []);
+  assert.equal(
+    JSON.parse(readFileSync(firstManifest, "utf8")).version,
+    "0.0.0",
+  );
+  assert.throws(
+    () =>
+      provisionalRun(provisionalArgs.filter((arg) => arg !== "--draft-scope")),
+    /Unable to verify publication state/,
+  );
+  assert.throws(
+    () => provisionalRun([...provisionalArgs, "--write"]),
+    /Draft scope requires/,
+  );
+  git("tag", "@fixture/first@0.1.0");
+  assert.throws(
+    () => provisionalRun(provisionalArgs),
+    /Unable to verify publication state/,
+  );
+  git("tag", "-d", "@fixture/first@0.1.0");
+
   write(state, {
     publishedVersions: {
       "@fixture/core": "0.1.0",
@@ -350,7 +498,7 @@ try {
     },
     excludedPending: ["@fixture/core", "@fixture/addon"],
     changelogs: {
-      "@fixture/first": { notes: "### Added\n\n- Initial release." },
+      "@fixture/first": { notes: "### Added\n\n- Expose the first value." },
     },
   });
   const firstArgs = [
@@ -373,6 +521,30 @@ try {
         env: { ...process.env, npm_config_offline: "true" },
       }),
     );
+  // Missing notes fail explicitly for every output mode, without writing.
+  const firstState = JSON.parse(readFileSync(state, "utf8"));
+  write(state, { ...firstState, changelogs: undefined });
+  for (const args of [
+    ["--changelog-output", "json"],
+    ["--changelog-output", "stdout"],
+    ["--changelog"],
+  ]) {
+    assert.throws(
+      () => firstRun(...args),
+      /Missing release notes: @fixture\/first@0\.3\.2/,
+    );
+  }
+  assert(!existsSync(join(firstDir, "CHANGELOG.md")));
+  // Package-scoped history supplies real notes when curated notes are absent.
+  writeFileSync(join(firstDir, "index.js"), "export const first = 1;\n");
+  git("add", "packages/first/index.js");
+  git("commit", "-qm", "feat: expose first value");
+  const fallback = firstRun("--changelog-output", "json");
+  assert.deepEqual(fallback.changelogs[0].changelog.added, [
+    "expose first value",
+  ]);
+  assert(!existsSync(join(firstDir, "CHANGELOG.md")));
+  write(state, firstState);
   const firstPreview = firstRun();
   assert.equal(
     firstPreview.packages.find((p) => p.name === "@fixture/first").version,
@@ -397,7 +569,7 @@ try {
   );
 
   // Unsupported version modes must use the established resolver without npm
-  // registry discovery, even when the Changesets engine is explicitly selected.
+  // registry discovery. Engine selection is internal, not a CLI option.
   const nativeArgs = [cli, "--package", "@fixture/core"];
   const nativeRun = (...args) =>
     JSON.parse(
@@ -414,9 +586,11 @@ try {
     ["--version-mode", "bump", "--version-bump", "preminor"],
     ["--version-mode", "bump", "--version-bump", "prerelease"],
   ]) {
-    assert.deepEqual(
-      nativeRun(...mode),
-      nativeRun(...mode, "--engine", "native"),
+    const result = nativeRun(...mode);
+    assert(result.packages.some((pkg) => pkg.name === "@fixture/core"));
+    assert.throws(
+      () => nativeRun(...mode, "--engine", "native"),
+      /unknown option.*--engine/i,
     );
   }
   assert.throws(
@@ -431,7 +605,9 @@ try {
       ),
     /Release state cannot be applied/,
   );
-  console.log("Native-only version modes retain identical release manifests.");
+  console.log(
+    "Native-only version modes resolve without registry access; obsolete engine selection is rejected.",
+  );
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

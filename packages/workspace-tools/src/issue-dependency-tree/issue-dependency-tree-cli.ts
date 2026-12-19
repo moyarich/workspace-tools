@@ -5,8 +5,8 @@ import {
   dependencyNodeNumbers,
   renderDependencyTree,
   type DependencyGraph,
-} from "./issue-dependency-tree";
-import { fetchDependencyGraph, resolveRepository } from "./github";
+} from "./issue-dependency-tree.js";
+import { fetchDependencyGraph, resolveRepository } from "./github.js";
 
 async function selectRoots(graph: DependencyGraph): Promise<number[]> {
   const choices = dependencyNodeNumbers(graph).map((number) => {
@@ -31,10 +31,9 @@ function parseRoots(values: string[]): number[] {
   });
 }
 
-export async function runCli(argv = process.argv): Promise<void> {
-  const program = new Command();
-
-  program
+/** Construct the issue dependency command without querying GitHub. */
+export function createIssueDependencyTreeCommand(): Command {
+  return new Command()
     .name("issue-dependency-tree")
     .description("Render and explore native GitHub issue dependency trees")
     .option("-R, --repo <owner/name>", "GitHub repository")
@@ -89,12 +88,4 @@ export async function runCli(argv = process.argv): Promise<void> {
         );
       },
     );
-
-  await program.parseAsync(argv);
 }
-
-runCli().catch((error) => {
-  const message = error instanceof Error ? error.message : String(error);
-  process.stderr.write(`issue-dependency-tree: ${message}\n`);
-  process.exitCode = 1;
-});

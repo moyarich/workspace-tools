@@ -1,3 +1,5 @@
+import { createGitCommand } from "../git/command.ts";
+import { isFullGitSha } from "../git/reference.ts";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
@@ -259,6 +261,9 @@ export function verifyRestoreArtifactEquivalence(
   commit: string,
   registry: string,
 ): RestoreEquivalenceResult {
+  if (!isFullGitSha(commit))
+    throw Error("Expected a full historical commit SHA");
+  const git = createGitCommand(repositoryRoot);
   const temporaryRoot = mkdtempSync(
     join(tmpdir(), "workspace-restore-equivalence-"),
   );
@@ -269,9 +274,7 @@ export function verifyRestoreArtifactEquivalence(
   const publishedExtract = join(temporaryRoot, "published-extract");
 
   try {
-    run("git", ["worktree", "add", "--detach", candidateRoot, commit], {
-      cwd: repositoryRoot,
-    });
+    git(["worktree", "add", "--detach", candidateRoot, commit]);
 
     mkdirSync(candidatePack, { recursive: true });
     mkdirSync(publishedPack, { recursive: true });
@@ -365,9 +368,7 @@ export function verifyRestoreArtifactEquivalence(
     };
   } finally {
     try {
-      run("git", ["worktree", "remove", "--force", candidateRoot], {
-        cwd: repositoryRoot,
-      });
+      git(["worktree", "remove", "--force", candidateRoot]);
     } catch {
       rmSync(candidateRoot, { recursive: true, force: true });
     }

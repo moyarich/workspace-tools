@@ -1,0 +1,138 @@
+---
+title: Programmatic API
+description: Import typed Workspace Tools features directly from the npm package.
+---
+
+# Programmatic API
+
+Workspace Tools is an ESM Node.js library as well as a collection of executable commands. Use a published version that contains the documented exports (see the package's release notes and exports map).
+
+```sh
+npm install @moyarich/workspace-tools
+```
+
+Use Node.js 24 or later. Import by package name and feature subpath, not a repository source path or a generated executable bundle. TypeScript resolves the accompanying declarations automatically with a modern module resolution mode such as NodeNext or Bundler.
+
+## Discover workspace packages
+
+```ts
+import {
+  workspacePackages,
+  workspacePublishOrder,
+  packageInfo,
+} from "@moyarich/workspace-tools/workspace/workspace";
+
+const root = process.cwd();
+const packages = workspacePackages(root);
+const selected = packageInfo(root, "packages/example");
+const order = workspacePublishOrder(root, selected);
+console.log(packages.map((pkg) => pkg.manifest.name));
+console.log(order.map((pkg) => pkg.manifest.name));
+```
+
+Publication order includes local runtime and optional dependencies before their dependents. A circular dependency is reported as an error.
+
+## Resolve release versions
+
+```ts
+import { resolveNextVersion } from "@moyarich/workspace-tools/sim-version-resolver/sim-version-resolver";
+
+const next = resolveNextVersion("1.2.3", "minor");
+console.log(next); // 1.3.0
+```
+
+## Find a canonical release
+
+```ts
+import { findCanonicalRelease } from "@moyarich/workspace-tools/release-finalize/find-canonical-release";
+
+const release = findCanonicalRelease(
+  [{ id: 1, tag_name: "v1.0.0", draft: false }],
+  "v1.0.0",
+);
+```
+
+The selector returns the matching record or null. Conflicting draft identity metadata or ambiguous drafts can cause an error.
+
+## Plan stable releases
+
+```ts
+import {
+  planChangesetsRelease,
+  type ChangesetsPlanOptions,
+} from "@moyarich/workspace-tools/prepare-release/changesets-engine";
+import { workspacePackages } from "@moyarich/workspace-tools/workspace/workspace";
+
+const root = process.cwd();
+const eligible = workspacePackages(root).filter(
+  (pkg) => pkg.manifest.private !== true,
+);
+const selected = eligible.filter((pkg) => pkg.manifest.name === "@example/ui");
+
+// Example verified registry state; supply actual state for every eligible package.
+const options: ChangesetsPlanOptions = {
+  mode: "auto",
+  publishedVersions: { "@example/ui": "1.2.3" },
+};
+
+const plan = await planChangesetsRelease(root, eligible, selected, options);
+console.log(plan.packages, plan.pending);
+```
+
+This example assumes the only eligible workspace package is `@example/ui`. Supply independently verified publication state for every eligible package; use null only for a verified unpublished package. Missing state is an error, not evidence of a first release. The planner uses temporary files and returns proposed updates without writing the actual workspace.
+
+## Validate configuration
+
+```ts
+import { validateSchema } from "@moyarich/workspace-tools";
+
+const result = validateSchema({ type: "string" }, "example");
+if (!result.valid) console.error(result.error);
+```
+
+## Feature entry points
+
+The following subpaths are relative to `@moyarich/workspace-tools/`. These are examples, not an exhaustive list. All compiled TypeScript modules, including CLI command factories, are importable by their actual module paths.
+
+| Capability                  | Subpath                                   |
+| --------------------------- | ----------------------------------------- |
+| Workspace discovery         | `workspace/discovery`                     |
+| Dependency graph            | `workspace/dependency-graph`              |
+| Workspace resolution        | `workspace/workspace`                     |
+| Release identity            | `release-identity/release-identity`       |
+| Version selection           | `release-identity/release-versions`       |
+| Draft version selection     | `release-identity/draft-release-version`  |
+| Release markers             | `release-identity/release-marker`         |
+| Release planning            | `prepare-release/changesets-engine`       |
+| Manifest preparation        | `prepare-release/prepare-release`         |
+| Git notes                   | `prepare-release/git-release-notes`       |
+| GitHub notes                | `prepare-release/github-release-notes`    |
+| Changelog processing        | `prepare-release/keep-a-changelog`        |
+| Publication state           | `prepare-release/publication-state`       |
+| Canonical release selection | `release-finalize/find-canonical-release` |
+| Registry policy             | `release-publication/registry-policy`     |
+| Artifact verification       | `release-publication/release-artifact`    |
+| Package publication         | `publish/publish`                         |
+| JSDoc auditing              | `check-jsdoc/check-jsdoc`                 |
+
+Import compiled modules using their extensionless package subpaths. JSON schemas use `schemas/<filename>`; executable commands are provided by npm `bin`. Short aliases are not supported. The public library modules compile to JavaScript with TypeScript declarations; VS Code can display available JSDoc, argument types and configuration property descriptions without running the CLI.
+
+## Compose CLI commands programmatically
+
+```ts
+import { createRootCliCommand } from "@moyarich/workspace-tools/bin/cli-entries";
+import { createReleaseArtifactCommand } from "@moyarich/workspace-tools/release-publication/release-artifact-cli";
+
+const program = createRootCliCommand();
+const artifact = createReleaseArtifactCommand();
+// Execute only when explicitly requested:
+// await artifact.parseAsync(["name", "npm", "example", "1.0.0", ""], { from: "user" });
+```
+
+Constructing or importing these command factories does not parse process arguments. Installed npm executables remain the command-line entry points.
+
+## Execution requirements
+
+Some functions read local manifests or invoke Git, npm, gh, archive utilities or registry APIs. Release preparation, publishing and synchronization functions can have side effects depending on their arguments. Review each function's contract before using it. The documentation playground displays these examples but does not run them in the browser.
+
+For executable commands and their flags, see the [CLI reference](../04-cli-reference/page.mdx).

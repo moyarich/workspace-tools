@@ -251,7 +251,7 @@ try {
       applied.packages.map((p) => [p.name, p.version]),
     ),
     changelogs: {
-      "@fixture/addon": { notes: "### Changed\n\n- Updated core." },
+      "@fixture/addon": { notes: "### Changed\\n\\n- Updated core." },
     },
   });
 

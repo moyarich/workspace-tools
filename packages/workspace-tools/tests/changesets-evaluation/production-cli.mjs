@@ -224,6 +224,37 @@ try {
     "Production CLI preview, application, lockfile and approved replay passed.",
   );
 
+  // Regression: MoyaForge's CLI manifest may already be farther ahead of
+  // its published baseline than a single Changesets bump.
+  write(join(root, "packages/core/package.json"), {
+    ...manifests.core,
+    version: "0.5.0",
+  });
+  write(state, {
+    publishedVersions: { "@fixture/core": "0.3.0", "@fixture/addon": "0.1.0" },
+  });
+  const advanced = run("--version-mode", "auto", "--version-bump", "patch");
+  assert.equal(
+    advanced.packages.find((p) => p.name === "@fixture/core").version,
+    "0.5.0",
+  );
+  assert.equal(
+    JSON.parse(readFileSync(join(root, "packages/core/package.json"), "utf8"))
+      .version,
+    "0.5.0",
+  );
+  // Restore fixtures before the subsequent Git history tests.
+  write(join(root, "packages/core/package.json"), manifests.core);
+  write(state, {
+    publishedVersions: { "@fixture/core": "0.1.0", "@fixture/addon": "0.1.0" },
+    approvedTargets: Object.fromEntries(
+      applied.packages.map((p) => [p.name, p.version]),
+    ),
+    changelogs: {
+      "@fixture/addon": { notes: "### Changed\\n\\n- Updated core." },
+    },
+  });
+
   // Test Git notes and the dedicated flag against a real package-scoped history.
   const git = (...args) =>
     execFileSync("git", args, { cwd: root, stdio: "pipe" });
